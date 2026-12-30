@@ -124,6 +124,14 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
         return top + lines.to_f64() * 48.0 + 22.0
     }
     let action = item_action(kind, page)
+    if rows && count > 20 {
+        Desktop.tracks(top, width, action)
+        return top + count.to_f64() * 58.0 + 26.0
+    }
+    if !rows && !expanded && list.len() > columns {
+        Desktop.shelf(kind, top, width, size, gap, action)
+        return top + size + 82.0
+    }
     for i in 0u64..count {
         if rows {
             Desktop.item(list[i], 32.0, top + i.to_f64() * 58.0, width, true, action)
@@ -136,23 +144,6 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
     if rows { return top + count.to_f64() * 58.0 + 26.0 }
     let lines = (count + columns - 1) / columns
     top + lines.to_f64() * (size + 72.0) + 10.0
-}
-
-fn pagination(y: f64, width: f64, count: u64) -> f64 needs { Desktop } {
-    let first = Desktop.offset() + 1
-    let end = first + count - 1
-    let total = Desktop.total()
-    let label = if total >= end { "${first}–${end} из ${total}" } else { "${first}–${end}" }
-    Desktop.label(32.0, y + 6.0, width - 260.0, label, 14.0, "muted")
-    if Desktop.paging() {
-        Desktop.label(width - 103.0, y + 6.0, 135.0, "Загрузка…", 14.0, "muted")
-    } else {
-        if first > 1 { Desktop.button(width - 214.0, y, 113.0, 32.0, "chevron.left", "Назад", "earlier", 0, "account") }
-        if count == 30 && (total == 0 || end < total) {
-            Desktop.button(width - 90.0, y, 122.0, 32.0, "chevron.right", "Дальше", "later", 0, "account")
-        }
-    }
-    y + 50.0
 }
 
 fn catalog(s: State, available: f64) needs { Desktop } {
@@ -216,10 +207,13 @@ fn catalog(s: State, available: f64) needs { Desktop } {
                 } else if s.page == 3 { y = section(5, y, width, true) }
                 else { y = section(7, y, width, true) }
             }
-            if s.page == 8 && tracks.len() > 0 { y = pagination(y, width, tracks.len()) }
+            if s.page == 8 && Desktop.total() > 0 {
+                let total = Desktop.total()
+                Desktop.label(32.0, y, width, "В любимом · ${total}", 14.0, "muted")
+                y += 38.0
+            }
             if s.page == 9 || s.page == 10 { y = section(7, y, width, false) }
             y = section(1, y, width, expanded)
-            if s.page == 8 && tracks.len() > 0 { y = pagination(y, width, tracks.len()) }
             y = section(6, y, width, expanded)
             if s.page != 7 {
                 y = section(3, y, width, expanded)
@@ -229,6 +223,10 @@ fn catalog(s: State, available: f64) needs { Desktop } {
             if s.page != 3 { y = section(5, y, width, expanded) }
             if s.page != 11 && s.page != 9 && s.page != 10 { y = section(7, y, width, expanded) }
         }
+    }
+    if Desktop.paging() {
+        Desktop.label(32.0, y, width, "Загрузка…", 14.0, "muted")
+        y += 32.0
     }
     Desktop.finish(y + 20.0)
 }

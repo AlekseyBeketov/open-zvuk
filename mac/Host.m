@@ -164,6 +164,9 @@ Pulse *app;
     self.scroll.automaticallyAdjustsContentInsets = NO;
     self.document = Panel(nil, NSZeroRect, 0x0b1410);
     self.scroll.documentView = self.document;
+    self.scroll.contentView.postsBoundsChangedNotifications = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(catalogueScrolled:)
+        name:NSViewBoundsDidChangeNotification object:self.scroll.contentView];
     self.stage = Panel(self.root, NSZeroRect, 0x0b1410);
     self.stage.layer.masksToBounds = YES;
     [self.root addSubview:self.scroll];
@@ -207,6 +210,18 @@ Pulse *app;
     [self.window makeKeyAndOrderFront:nil];
     [self.window makeFirstResponder:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)catalogueScrolled:(NSNotification *)note {
+    NSRect visible = self.scroll.documentVisibleRect;
+    BOOL down = visible.origin.y > self.lastScrollY;
+    self.lastScrollY = visible.origin.y;
+    if (!down || self.scrollTop || self.web || self.loading || self.paging || !self.more ||
+        ![self.route isEqual:self.catalogueRoute]) return;
+    if (NSHeight(self.document.bounds) - NSMaxY(visible) < 300) {
+        self.paging = YES;
+        [self send:@"later" to:self.catalogue key:nil value:0];
+    }
 }
 
 - (void)layout {
@@ -309,7 +324,6 @@ uint64_t pulse_argument(void) { return app.argument; }
 double pulse_width(void) { return app.root.bounds.size.width; }
 double pulse_height(void) { return app.root.bounds.size.height; }
 uint64_t pulse_status(void) { return app.audio != nil; }
-uint64_t pulse_offset(void) { return app.offset; }
 uint64_t pulse_total(void) { return app.favoritesTotal; }
 bool pulse_paging(void) { return app.paging; }
 uint64_t pulse_count(void) { return app.entries.count; }
@@ -326,9 +340,6 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         } else if ([command isEqual:@"mini"]) [app toggleMini];
         else if ([command isEqual:@"preferences"]) [app showPreferences:nil];
         else if ([command isEqual:@"refresh"]) [app refresh];
-        else if ([command isEqual:@"earlier"] || [command isEqual:@"later"]) {
-            [app send:command to:app.catalogue key:nil value:0];
-        }
         else if ([command hasPrefix:@"flow"] && [app.route[@"page"] integerValue] == 16 && app.flowSettings) {
             NSString *key = nil;
             if ([command isEqual:@"flowChoice"]) {

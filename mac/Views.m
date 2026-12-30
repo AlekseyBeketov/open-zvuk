@@ -353,18 +353,18 @@ void pulse_heading(double x, double y, double w) {
     }
 }
 void pulse_reset_scroll(void) { app.scrollTop = YES; }
-void pulse_item(uint64_t index, double x, double y, double width, bool row, const void *action, size_t length) {
+static void DrawItem(NSView *parent, NSUInteger index, CGFloat x, CGFloat y, CGFloat width, BOOL row, NSString *command) {
     @autoreleasepool {
         NSDictionary *entry = app.entries[index];
         NSInteger kind = [entry[@"kind"] integerValue];
         NSString *title = entry[@"title"], *subtitle = entry[@"subtitle"];
         if (kind == 7) {
-            Button(app.surface, NSMakeRect(x,y,width,38), @"", title, @"open", index, @"account");
+            Button(parent, NSMakeRect(x,y,width,38), @"", title, @"open", index, @"account");
             return;
         }
         CGFloat size = row ? 44 : width;
         CGFloat radius = kind == 3 ? size/2 : row ? 7 : 12;
-        NSImageView *image = Art(app.surface, NSMakeRect(x,y,size,size), radius);
+        NSImageView *image = Art(parent, NSMakeRect(x,y,size,size), radius);
         if (kind == 6) image.layer.backgroundColor = Color(0xe8f2ed).CGColor;
         LoadArt(image, entry[@"image"]);
         if (![entry[@"image"] length]) {
@@ -374,25 +374,121 @@ void pulse_item(uint64_t index, double x, double y, double width, bool row, cons
         }
         CGFloat tx = row ? x+61 : x, ty = row ? y+1 : y+size+11;
         CGFloat textWidth = row ? width-202 : width;
-        Label(app.surface, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
-        Label(app.surface, NSMakeRect(tx,ty+22,textWidth,19), subtitle, 13, @"muted");
-        if (row) Label(app.surface, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
-        NSString *command = Text(action, length);
-        Button(app.surface, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
+        Label(parent, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
+        Label(parent, NSMakeRect(tx,ty+22,textWidth,19), subtitle, 13, @"muted");
+        if (row) Label(parent, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
+        Button(parent, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
             [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
         if (row && ![command isEqual:@"playRecent"]) {
-            Button(app.surface, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью",
+            Button(parent, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью",
                 @"reveal", index, @"icon");
         }
         if (kind == 1 || kind == 2 || kind == 4 || [entry[@"like"] integerValue]) {
             BOOL liked = [entry[@"like"] integerValue] == 2;
-            ActionButton *heart = Button(app.surface, NSMakeRect(x+width-36,y+7,29,29),
+            ActionButton *heart = Button(parent, NSMakeRect(x+width-36,y+7,29,29),
                 liked ? @"heart.fill" : @"heart", liked ? @"Убрать из любимого" : @"В любимое",
                 @"like", index, row ? @"icon" : @"badge");
             if (liked) heart.contentTintColor = Color(0x87f4ad);
         }
     }
 }
+void pulse_item(uint64_t index, double x, double y, double width, bool row, const void *action, size_t length) {
+    @autoreleasepool { DrawItem(app.surface, index, x, y, width, row, Text(action,length)); }
+}
+
+@interface TrackList : Canvas
+@property(copy) NSArray<NSNumber *> *indices;
+@property(copy) NSString *command;
+@property(strong) NSMutableDictionary<NSNumber *,Canvas *> *visibleRows;
+- (void)updateRows:(NSNotification *)note;
+@end
+
+@implementation TrackList
+- (void)updateRows:(NSNotification *)note {
+    if (!self.superview) return;
+    NSRect visible = [self convertRect:app.scroll.documentVisibleRect fromView:app.document];
+    NSInteger first = MAX(0, floor(NSMinY(visible)/58)-3);
+    NSInteger end = MIN((NSInteger)self.indices.count, ceil(NSMaxY(visible)/58)+3);
+    for (NSNumber *i in self.visibleRows.allKeys) {
+        if (i.integerValue < first || i.integerValue >= end) {
+            [self.visibleRows[i] removeFromSuperview];
+            [self.visibleRows removeObjectForKey:i];
+        }
+    }
+    for (NSInteger i = first; i < end; i++) {
+        if (self.visibleRows[@(i)]) continue;
+        NSUInteger index = self.indices[i].unsignedIntegerValue;
+        if (index >= app.entries.count) continue;
+        Canvas *row = Panel(self, NSMakeRect(0,i*58,NSWidth(self.bounds),58), 0x0b1410);
+        self.visibleRows[@(i)] = row;
+        DrawItem(row, index, 4, 4, NSWidth(self.bounds)-8, YES, self.command);
+    }
+}
+@end
+
+void pulse_tracks(double y, double width, const void *action, size_t length) {
+    @autoreleasepool {
+        NSMutableArray *indices = [NSMutableArray new];
+        for (NSUInteger i = 0; i < app.entries.count; i++)
+            if ([app.entries[i][@"kind"] integerValue] == 1) [indices addObject:@(i)];
+        TrackList *list = [[TrackList alloc] initWithFrame:NSMakeRect(28,y-4,width+8,indices.count*58)];
+        list.indices = indices;
+        list.command = Text(action,length);
+        list.visibleRows = [NSMutableDictionary new];
+        [app.document addSubview:list];
+        [NSNotificationCenter.defaultCenter addObserver:list selector:@selector(updateRows:)
+            name:NSViewBoundsDidChangeNotification object:app.scroll.contentView];
+        [list updateRows:nil];
+    }
+}
+
+@interface Shelf : NSScrollView
+@property NSUInteger kind;
+@end
+@implementation Shelf
+- (void)scrollWheel:(NSEvent *)event {
+    CGFloat dx = event.scrollingDeltaX, dy = event.scrollingDeltaY;
+    CGFloat delta = fabs(dx) > fabs(dy) ? dx : dy;
+    CGFloat x = self.contentView.bounds.origin.x;
+    CGFloat end = MAX(0,NSWidth(self.documentView.frame)-NSWidth(self.contentView.bounds));
+    if ((delta > 0 && x <= 0) || (delta < 0 && x >= end)) {
+        [self.nextResponder scrollWheel:event];
+        return;
+    }
+    CGFloat next = MIN(end,MAX(0,x - delta * (event.hasPreciseScrollingDeltas ? 1 : 38)));
+    [self.contentView scrollToPoint:NSMakePoint(next,0)];
+    [self reflectScrolledClipView:self.contentView];
+}
+- (void)reflectScrolledClipView:(NSClipView *)clip {
+    [super reflectScrolledClipView:clip];
+    if (self.kind && self.superview) app.shelfOffsets[@(self.kind)] = @(clip.bounds.origin.x);
+}
+@end
+
+void pulse_shelf(uint64_t kind, double y, double width, double size, double gap, const void *action, size_t length) {
+    @autoreleasepool {
+        Shelf *shelf = [[Shelf alloc] initWithFrame:NSMakeRect(28,y-4,width+8,size+76)];
+        shelf.drawsBackground = NO;
+        shelf.hasHorizontalScroller = YES;
+        shelf.scrollerStyle = NSScrollerStyleOverlay;
+        shelf.automaticallyAdjustsContentInsets = NO;
+        shelf.horizontalScrollElasticity = NSScrollElasticityNone;
+        CGFloat x = 4;
+        Canvas *strip = Panel(nil,NSZeroRect,0x0b1410);
+        for (NSUInteger i = 0; i < app.entries.count; i++) {
+            if ([app.entries[i][@"kind"] unsignedIntegerValue] != kind) continue;
+            DrawItem(strip,i,x,4,size,NO,Text(action,length));
+            x += size + gap;
+        }
+        strip.frame = NSMakeRect(0,0,x-gap+4,size+66);
+        shelf.documentView = strip;
+        CGFloat offset = [app.shelfOffsets[@(kind)] doubleValue];
+        shelf.kind = kind;
+        [app.document addSubview:shelf];
+        [strip scrollPoint:NSMakePoint(MIN(offset,MAX(0,NSWidth(strip.frame)-width-8)),0)];
+    }
+}
+
 double pulse_notices(double width) {
     @autoreleasepool {
         Label(app.document, NSMakeRect(32,16,width,42), @"Уведомления", 31, @"bold");

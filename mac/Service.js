@@ -116,26 +116,27 @@
     let targets = new Map(), lastEntries = new Map();
     let previous = "";
     const pageSize = 30;
-    let offset = 0, pendingOffset = 0, pageTimer = null;
-    let trackCount = 0;
     const favoritePage = () => location.pathname === "/favorites";
-    function page(direction) {
-        if (!favoritePage() || pageTimer) return;
-        const next = Math.max(0, offset + direction * pageSize);
-        if (next < trackCount) {
-            offset = next;
+    let limit = favoritePage() ? pageSize : 300;
+    let known = 0, pageTimer = null, exhausted = false;
+    function page() {
+        if (pageTimer || verification) return false;
+        if (known > limit) {
+            limit += pageSize;
             catalogue();
-        } else {
-            pendingOffset = next;
-            const scroller = document.scrollingElement;
-            scroller.scrollTop = scroller.scrollHeight;
-            pageTimer = setTimeout(() => {
-                pageTimer = null;
-                pendingOffset = 0;
-                catalogue();
-            }, 8500);
-            catalogue();
+            return true;
         }
+        // Only a native scroll gesture asks the mounted page for more.
+        const scroller = document.scrollingElement;
+        if (!scroller) return false;
+        pageTimer = setTimeout(() => {
+            pageTimer = null;
+            exhausted = true;
+            catalogue();
+        }, 6500);
+        scroller.scrollTop = scroller.scrollHeight;
+        catalogue();
+        return true;
     }
     let timer, verification = false;
     function catalogue() {
@@ -154,7 +155,7 @@
         const entries = new Map();
         const nodes = new Map();
         function add(node, kind, path, title, subtitle, image, duration = "", extra = {}) {
-            if (!title || entries.has(path) || (!favoritePage() && entries.size >= 300)) return;
+            if (!title || entries.has(path)) return;
             entries.set(path, {kind, path, title, subtitle, image, duration, ...extra});
             const host = node.closest('[class*="BaseCard_root"],[class*="PlaylistCard_root"]') || node;
             const inLibrary = (favoritePage() && kind === 1) || (location.pathname === "/collection" && [2,3,4].includes(kind));
@@ -224,15 +225,21 @@
             for (const [path, savedRow] of retained) {
                 if (savedRow.entry && !entries.has(path)) rows.splice(savedRow.index, 0, {...savedRow.entry, like:1});
             }
-            trackCount = rows.length;
-            if (pageTimer && trackCount > pendingOffset) {
+        }
+        if (rows.length > known) {
+            exhausted = false;
+            if (pageTimer) {
                 clearTimeout(pageTimer);
                 pageTimer = null;
-                offset = pendingOffset;
-                pendingOffset = 0;
+                limit += pageSize;
             }
-            rows = rows.slice(offset, offset + pageSize);
-        } else offset = 0;
+        }
+        known = rows.length;
+        const countLabel = document.querySelector('[class*="FavoriteStatistic_count"]')?.innerText.replace(/[\s\u00a0]/g, "");
+        const total = favoritePage() && /^\d+$/.test(countLabel) ? Number(countLabel) :
+            Number(document.querySelector('[class*="FavoriteTrackStaticCard_root"]')?.innerText.match(/(\d+)\s+трек/)?.[1] || 0);
+        const more = known > limit || (!exhausted && (favoritePage() ?
+            (total ? known < total : known >= pageSize) : known > 0 && document.scrollingElement?.scrollHeight > innerHeight));
         const payload = {
             type: "catalog", noticeTab,
             detailLike: likeState(likeButton(document.querySelector('[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]'))),
@@ -240,8 +247,7 @@
             path: location.pathname,
             login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
             query: location.pathname === "/search" ? new URLSearchParams(location.search).get("query") : null,
-            total: Number(document.querySelector('[class*="FavoriteTrackStaticCard_root"]')?.innerText.match(/(\d+)\s+трек/)?.[1] || 0),
-            offset, paging: !!pageTimer, entries: rows
+            more, total, paging: !!pageTimer, entries: rows.slice(0, limit)
         };
         if (location.pathname === "/notifications") {
             const active = document.querySelector('[class*="NotificationsListing_tab"][class*="Tab_tabActive"]');
@@ -342,8 +348,7 @@
                 const header = all(document, '[class*="BlockHeader_root"]').find(h => lines(h)[0] === label);
                 return click(header?.querySelector("button"));
             }
-            case "earlier": page(-1); return true;
-            case "later": page(1); return true;
+            case "later": return page();
             case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "login": return click(findLogin());
             case "settings":

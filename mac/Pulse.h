@@ -41,9 +41,12 @@
 @property(strong) NSCache *pages;
 @property(copy) NSString *script, *playbackScript, *errorText, *pendingSite;
 @property(copy) NSArray<NSDictionary *> *recent;
-@property BOOL paging, loading, web, signedIn, scrollTop, waitingForPlayer;
+@property BOOL more, paging, loading, web, signedIn, scrollTop, waitingForPlayer;
 @property NSUInteger notificationTab;
-@property NSUInteger argument, generation, playRequest, pendingSection, offset, favoritesTotal;
+@property NSUInteger argument, generation, playRequest, pendingSection, favoritesTotal;
+@property CGFloat lastScrollY;
+@property(strong) NSMutableDictionary<NSNumber *,NSNumber *> *shelfOffsets;
+- (void)catalogueScrolled:(NSNotification *)note;
 - (void)accountMenu;
 - (void)entryMenu:(NSUInteger)index;
 - (void)setup;

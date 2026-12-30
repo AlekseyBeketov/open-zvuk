@@ -30,6 +30,21 @@ document.body.dataset.steps = "";
 document.querySelectorAll("button[data-step]").forEach(button => {
     button.onclick = () => document.body.dataset.steps += button.dataset.step;
 });
+function addTracks(count) {
+    const total = document.createElement("span");
+    total.className = "FavoriteStatistic_count";
+    total.textContent = String(2 + count);
+    document.body.append(total);
+    for (let i=0; i<count; i++) {
+        const row = document.createElement("div");
+        row.dataset.entityId = i+30;
+        row.innerHTML = '<a href="/track/' + (i+30) + '">Test ' + i + '</a>';
+        document.body.append(row);
+    }
+}
+if (location.pathname === "/collection") {
+    for(let i=0; i<16; i++) document.body.insertAdjacentHTML("beforeend", '<a href="/playlist/' + i + '">List ' + i + '</a>');
+}
 if (location.pathname === "/favorites") {
     document.querySelectorAll("[data-entity-id]").forEach((row, i) => {
         const button = document.createElement("button");

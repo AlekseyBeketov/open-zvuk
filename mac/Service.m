@@ -160,7 +160,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.loading = NO;
     self.generation++;
     self.pendingSection = [route[@"section"] unsignedIntegerValue];
-    self.offset = 0;
+    self.more = NO;
+    self.shelfOffsets = [NSMutableDictionary new];
     self.paging = NO;
     self.backButton.enabled = self.history.count > 0;
     self.search.stringValue = route[@"query"] ?: @"";
@@ -253,6 +254,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             if (view != self.catalogue && view != self.audio) return;
             if (error || ![result isEqual:@YES]) {
                 PulseLog(CommandUnavailable, error.code);
+                if ([command isEqual:@"later"]) { self.paging = NO; self.more = NO; return; }
                 if ([command isEqual:@"like"]) [self notify:@"Звук пока не позволяет изменить отметку этой записи"];
                 else [self serviceError:@"Команда пока недоступна в Звуке"];
             }
@@ -416,13 +418,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         }
         if ([actual isEqual:@"/collection"] && ![self.route[@"section"] boolValue] && [data[@"total"] isKindOfClass:NSNumber.class] && [data[@"total"] integerValue] > 0)
             self.favoritesTotal = [data[@"total"] unsignedIntegerValue];
-        if ([actual isEqual:@"/favorites"] && [data[@"offset"] isKindOfClass:NSNumber.class] &&
-            [data[@"paging"] isKindOfClass:NSNumber.class]) {
-            NSUInteger offset = [data[@"offset"] unsignedIntegerValue];
-            if (self.offset != offset) self.scrollTop = YES;
-            self.offset = offset;
-            self.paging = [data[@"paging"] boolValue];
-        }
+        if ([actual isEqual:@"/favorites"] && [data[@"total"] isKindOfClass:NSNumber.class] && [data[@"total"] integerValue] > 0)
+            self.favoritesTotal = [data[@"total"] unsignedIntegerValue];
+        self.paging = [data[@"paging"] isEqual:@YES];
+        self.more = [data[@"more"] isEqual:@YES];
         if ([actual isEqual:@"/notifications"] && [data[@"noticeTab"] isKindOfClass:NSNumber.class]) {
             NSUInteger tab = [data[@"noticeTab"] unsignedIntegerValue];
             if (tab > 4) return;
@@ -449,7 +448,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         self.loading = NO;
         if ([self.route[@"page"] integerValue] != 16) self.errorText = nil;
         self.entries = self.catalogueItems = items;
-        if (![self.route[@"section"] boolValue] && self.offset == 0) {
+        if (![self.route[@"section"] boolValue] && items.count <= 300) {
             if (items.count) [self.pages setObject:items forKey:path];
             else [self.pages removeObjectForKey:path];
         }

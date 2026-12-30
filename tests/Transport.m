@@ -139,6 +139,29 @@ static void startTests(void) {
     });
     step(.6, ^{
         check(app.entries.count == 2 && [app.entries[1][@"like"] isEqual:@1], @"keep row removed by service");
+        [app.catalogue evaluateJavaScript:@"addTracks(84)" completionHandler:nil];
+    });
+    step(0.65, ^{
+        check(app.entries.count == 30, @"initial 30 favorites");
+        [app.document scrollPoint:NSMakePoint(0,NSHeight(app.document.bounds))];
+    });
+    step(.7, ^{
+        check(app.entries.count == 60 && app.scroll.documentVisibleRect.origin.y > 0, @"append the next 30 without losing position");
+        [app.document scrollPoint:NSMakePoint(0,NSHeight(app.document.bounds))];
+    });
+    step(.7, ^{
+        check(app.entries.count == 86 && !app.more && !app.paging, @"partial final batch and end of favorites");
+        NSView *list = nil;
+        for (NSView *v in app.document.subviews) if ([v isKindOfClass:NSClassFromString(@"TrackList")]) list = v;
+        check(list.subviews.count > 0 && list.subviews.count < 30, @"only visible rows mounted");
+        [app emit:@"collection" index:0];
+    });
+    step(1.0, ^{
+        NSScrollView *shelf = nil;
+        for (NSView *v in app.document.subviews) if ([v isKindOfClass:NSScrollView.class]) shelf = (NSScrollView *)v;
+        check(shelf && NSWidth(shelf.documentView.frame)>NSWidth(shelf.bounds), @"horizontal playlist shelf");
+        [shelf.documentView scrollPoint:NSMakePoint(130,0)];
+        check(shelf.documentVisibleRect.origin.x == 130, @"playlist shelf scrolls independently");
         [app emit:@"notifications" index:0];
     });
     step(1.0, ^{

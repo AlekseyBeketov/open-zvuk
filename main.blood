@@ -14,7 +14,8 @@ extern service Desktop {
     fn label(x: f64, y: f64, width: f64, text: [u8], size: f64, style: [u8]) = "pulse_label"
     fn button(x: f64, y: f64, w: f64, h: f64, symbol: [u8], text: [u8], action: [u8], index: u64, style: [u8]) = "pulse_button"
     fn banner(x: f64, y: f64, w: f64, h: f64) = "pulse_banner"
-    fn offset() -> u64 = "pulse_offset"
+    fn tracks(y: f64, width: f64, action: [u8]) = "pulse_tracks"
+    fn shelf(kind: u64, y: f64, width: f64, size: f64, gap: f64, action: [u8]) = "pulse_shelf"
     fn total() -> u64 = "pulse_total"
     fn paging() -> bool = "pulse_paging"
     fn count() -> u64 = "pulse_count"
@@ -112,8 +113,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         Desktop.play(action, index)
         return
     }
-    else if action == "preferences" || action == "focus" || action == "mini" || action == "refresh" ||
-            action == "earlier" || action == "later" {
+    else if action == "preferences" || action == "focus" || action == "mini" || action == "refresh" {
         Desktop.local(action, index)
         return
     }
