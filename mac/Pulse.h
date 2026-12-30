@@ -31,6 +31,14 @@
 @property(strong) WKWebsiteDataStore *bookStore;
 @property(copy) NSDictionary *catalogueRoute, *flowSettings;
 @property BOOL pendingFlow;
+@property(copy) NSArray<NSNumber *> *gains;
+@property(copy) NSArray<NSTextField *> *eqLevels;
+@property(copy) NSArray<ActionButton *> *eqButtons;
+@property(strong) NSSwitch *eqSwitch;
+@property(strong) NSTextField *eqLabel;
+@property BOOL eqEnabled;
+@property NSInteger eqActive;
+@property NSUInteger eqRevision;
 @property(strong) NSPanel *flowPanel;
 @property(strong) NSMutableArray<NSArray *> *flowEdits;
 @property(copy) NSString *flowError;
@@ -57,6 +65,12 @@
 - (void)layout;
 - (void)sliderChanged:(NSSlider *)slider;
 - (void)toggleMini;
+@end
+
+@interface Pulse (Equalizer)
+- (void)loadEqualizer;
+- (void)applyEqualizer;
+- (void)updateEQStatus;
 @end
 
 @interface Pulse (Flow)

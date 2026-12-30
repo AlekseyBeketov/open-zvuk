@@ -19,6 +19,9 @@ static void step(double delay, dispatch_block_t action) {
 }
 static void startTests(void) {
     steps = [NSMutableArray new];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eqBands"];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eqEnabled"];
+    [app loadEqualizer];
     step(1.2, ^{
         check(app.entries.count == 2, @"local catalogue");
         NSMutableArray<ActionButton *> *rows = [NSMutableArray new];
@@ -213,7 +216,38 @@ static void startTests(void) {
     });
     step(1.0, ^{
         check(!app.web && [app.playback[@"playing"] boolValue] && [app.route[@"page"] integerValue]==0, @"configured stream plays fixture");
-        exit(0);
+        [app emit:@"settings" index:0];
+    });
+    step(.5, ^{
+        check([app.route[@"page"] isEqual:@16] && app.audio == app.catalogue && app.eqButtons.count == 8,
+            @"offline equalizer keeps the player mounted");
+        [app.eqButtons[1] performClick:nil];
+    });
+    step(.6, ^{
+        check(app.eqEnabled && app.eqActive == 1 && [app.gains[0] isEqual:@6], @"bass preset attached to playing audio");
+        [app loadEqualizer];
+        check(app.eqEnabled && [app.gains[0] isEqual:@6], @"preset persisted");
+        app.eqSwitch.state = NSControlStateValueOff;
+        [app.eqSwitch sendAction:app.eqSwitch.action to:app];
+    });
+    step(.6, ^{
+        check(!app.eqEnabled && app.eqActive == 1 && [app.playback[@"playing"] boolValue], @"EQ bypass without stopping playback");
+        NSURL *url = [NSBundle.mainBundle URLForResource:@"Equalizer" withExtension:@"js"];
+        NSString *code = [[NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil] stringByAppendingString:
+            @"async function measure(freq,db){ const ctx=new OfflineAudioContext(1,24000,48000);"
+            @"const osc=ctx.createOscillator(), eq=makeEqualizer(ctx); osc.frequency.value=freq;"
+            @"eq.set([db,0,0,0,0,0],true); osc.connect(eq.input); osc.start();"
+            @"const buf=(await ctx.startRendering()).getChannelData(0);"
+            @"return Math.sqrt(buf.slice(12000).reduce((a,v)=>a+v*v,0)/12000); }"
+            @"return [await measure(30,0),await measure(30,-12),await measure(3000,-12)]"];
+        [app.audio callAsyncJavaScript:code arguments:@{} inFrame:nil inContentWorld:app.world completionHandler:^(NSArray *r,NSError *error) {
+            check(!error && r.count == 3, @"rendered test signal offline");
+            NSLog(@"RMS: %.3f %.3f %.3f",[r[0] doubleValue],[r[1] doubleValue],[r[2] doubleValue]);
+            check([r[0] doubleValue] > .69 && [r[1] doubleValue] < .24 && [r[2] doubleValue] > .69,
+                @"bass cut attenuates 30 Hz and preserves 3 kHz");
+            exit(0);
+        }];
+        after(6, ^{check(NO,@"offline render timeout");});
     });
     runNext();
 }

@@ -12,7 +12,7 @@ contents="$check/Transport.app/Contents"
 mkdir -p "$check/mac" "$contents/MacOS" "$contents/Resources"
 cp main.blood view.blood package.blood "$check/"
 cp mac/*.m mac/*.h tests/Transport.m "$check/mac/"
-cp mac/Service.js mac/Playback.js mac/Flow.js tests/fixture.html "$contents/Resources/"
+cp mac/Service.js mac/Playback.js mac/Flow.js mac/Equalizer.js tests/fixture.html "$contents/Resources/"
 sed 's/local.zvukbloody.Pulse/local.zvukbloody.TransportTest/; s/<string>Pulse<\//<string>Transport<\//g' mac/Info.plist > "$contents/Info.plist"
 cd "$check"
 sed -i '' -e '/^void pulse_open/i\

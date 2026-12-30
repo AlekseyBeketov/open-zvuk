@@ -3,6 +3,15 @@
 (() => {
     if (location.origin !== "https://zvuk.com") return;
     let active;
+    const configure = attachEqualizer();
+    document.addEventListener("pulse:equalize", async event => {
+        if (typeof event.detail !== "string" || event.detail.length > 256) return;
+        let settings;
+        try { settings = JSON.parse(event.detail); } catch { return; }
+        if (!settings || !Number.isSafeInteger(settings.id)) return;
+        const ok = await configure(active, settings);
+        document.dispatchEvent(new CustomEvent("pulse:equalized", {detail: settings.id + ":" + Number(ok)}));
+    });
     let lastUpdate = 0;
     const watched = new WeakSet();
     const events = ["playing", "pause", "timeupdate", "seeked", "volumechange", "ended", "loadedmetadata"];
@@ -15,7 +24,7 @@
         if (event.type === "timeupdate" && now - lastUpdate < 500) return;
         lastUpdate = now;
         const detail = JSON.stringify({
-            playing: !media.paused && !media.ended, time: media.currentTime || 0,
+            started: event.type === "playing", playing: !media.paused && !media.ended, time: media.currentTime || 0,
             duration: Number.isFinite(media.duration) ? media.duration : 0,
             volume: media.muted ? 0 : media.volume
         });

@@ -274,6 +274,23 @@
     window.addEventListener("load", schedule, {once: true});
     window.addEventListener("pageshow", () => { previous = ""; schedule(); });
 
+    let eqId = 0;
+    globalThis.pulseEQ = settings => new Promise(resolve => {
+        const id = ++eqId;
+        function finish(ok) {
+            clearTimeout(timeout);
+            document.removeEventListener("pulse:equalized", receive);
+            resolve(ok);
+        }
+        function receive(event) {
+            if (event.detail === id + ":1") finish(true);
+            if (event.detail === id + ":0") finish(false);
+        }
+        const timeout = setTimeout(() => finish(false), 2000);
+        document.addEventListener("pulse:equalized", receive);
+        document.dispatchEvent(new CustomEvent("pulse:equalize", {detail:JSON.stringify({...settings,id})}));
+    });
+
     let chosenPath = "";
     document.addEventListener("pulse:state", event => {
         if (typeof event.detail !== "string" || event.detail.length > 256) return;
@@ -282,7 +299,7 @@
         if (!state || typeof state.playing !== "boolean" ||
             ![state.time, state.duration, state.volume].every(Number.isFinite)) return;
         const meta = navigator.mediaSession?.metadata;
-        post({type: "player", playing: state.playing, time: state.time,
+        post({type: "player", started: state.started === true, playing: state.playing, time: state.time,
             duration: state.duration, volume: state.volume, title: clean(meta?.title),
             artist: clean(meta?.artist), image: meta?.artwork?.[0]?.src || ""});
     });

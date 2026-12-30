@@ -29,6 +29,7 @@ fn sidebar(s: State) needs { Desktop } {
     y = option(y, step, "dot.radiowaves.left.and.right", "Радио", "radio", !s.web && (s.page == 2 || s.page == 13 || s.page == 14))
     y = option(y, step, "headphones", "Книги и подкасты", "books", !s.web && s.page == 3)
     y = option(y, step, "teddybear", "Дети", "kids", !s.web && s.page == 10)
+    y = option(y, step, "slider.horizontal.3", "Эквалайзер", "settings", !s.web && s.page == 16)
     let heading = y + 6.0
     y = heading + 22.0
     y = option(y, step, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
@@ -148,6 +149,11 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
 fn catalog(s: State, available: f64) needs { Desktop } {
     Desktop.begin("catalog")
     let width = available - 64.0
+    if s.page == 16 {
+        let bottom = Desktop.mixer(width)
+        Desktop.finish(bottom)
+        return
+    }
     if s.page == 12 {
         let bottom = Desktop.notices(width)
         Desktop.finish(bottom)

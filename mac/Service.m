@@ -49,7 +49,11 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     NSString *flowCode = [NSString stringWithContentsOfURL:flow encoding:NSUTF8StringEncoding error:nil];
     self.script = [flowCode stringByAppendingString:self.script];
     NSURL *playback = [NSBundle.mainBundle URLForResource:@"Playback" withExtension:@"js"];
-    self.playbackScript = [NSString stringWithContentsOfURL:playback encoding:NSUTF8StringEncoding error:nil];
+    NSURL *equalizer = [NSBundle.mainBundle URLForResource:@"Equalizer" withExtension:@"js"];
+    NSString *eq = [NSString stringWithContentsOfURL:equalizer encoding:NSUTF8StringEncoding error:nil];
+    self.playbackScript = [NSString stringWithFormat:@"(() => { %@\n%@\n})();",eq,
+        [NSString stringWithContentsOfURL:playback encoding:NSUTF8StringEncoding error:nil]];
+    [self loadEqualizer];
     self.pages = [NSCache new];
     self.pages.countLimit = 12;
     NSArray *home = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"home"]);
@@ -134,7 +138,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 
 - (void)openRoute:(NSDictionary *)route push:(BOOL)push reload:(BOOL)reload {
     NSUInteger page = [route[@"page"] unsignedIntegerValue];
-    BOOL local = page == 5;
+    BOOL local = page == 5 || page == 16;
     if (!local && self.challengeView) {
         [self showWeb:self.challengeView];
         return;
@@ -166,7 +170,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.backButton.enabled = self.history.count > 0;
     self.search.stringValue = route[@"query"] ?: @"";
     if (local) {
-        self.entries = self.recent;
+        self.entries = page == 5 ? self.recent : @[];
         return;
     }
     NSString *path = route[@"path"];
@@ -500,6 +504,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             [self.audio removeFromSuperview];
             self.audio = view;
             self.selected = nil;
+        }
+        if ([data[@"started"] isEqual:@YES]) {
+            self.eqActive = 0;
+            [self applyEqualizer];
         }
         if (self.waitingForPlayer && [data[@"playing"] boolValue]) {
             self.waitingForPlayer = NO;
