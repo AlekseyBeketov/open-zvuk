@@ -258,9 +258,11 @@ Pulse *app;
     BOOL docked = w >= 890;
     CGFloat inset = docked ? 208 : 0;
     CGFloat header = docked ? 76 : 68;
-    CGFloat player = w < 760 ? 116 : 86;
-    CGFloat tabs = w < 640 && h >= 580 ? 54 : 0;
-    CGFloat bottom = h - player - tabs;
+    CGFloat player = w < 760 ? 96 : 86;
+    BOOL verifying = self.web && self.challengeView && self.presented == self.challengeView;
+    BOOL hidePlayer = verifying && !self.playback;
+    CGFloat tabs = w < 640 && h >= 580 && !verifying ? 46 : 0;
+    CGFloat bottom = h - (hidePlayer ? 0 : player) - tabs;
 
     self.header.frame = NSMakeRect(inset,0,w-inset,header);
     self.menuButton.hidden = docked;
@@ -275,6 +277,7 @@ Pulse *app;
     self.account.imagePosition = docked ? NSImageLeft : NSImageOnly;
 
     self.player.frame = NSMakeRect(0,bottom,w,player);
+    self.player.hidden = hidePlayer;
     self.tabs.frame = NSMakeRect(0,h-tabs,w,tabs);
     self.tabs.hidden = !tabs;
     self.scroll.frame = NSMakeRect(inset,header,w-inset,bottom-header);

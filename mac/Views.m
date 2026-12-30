@@ -272,6 +272,37 @@ static NSString *Clock(double time) {
     return [NSString stringWithFormat:@"%ld:%02ld", seconds / 60, seconds % 60];
 }
 
+// Keep markers attached to existing rows/cards; playback time updates do not rebuild the catalogue.
+@interface PlayingHighlight : Canvas
+@property(copy) NSString *path;
+@property NSInteger kind;
+@property(weak) ActionButton *badge;
+@property(weak) NSTextField *title;
+@property BOOL active, playing;
+- (void)refresh;
+@end
+
+static NSHashTable<PlayingHighlight *> *playingHighlights;
+static NSString *ItemPath(NSString *path) {
+    return [path hasSuffix:@"/"] ? [path substringToIndex:path.length-1] : path;
+}
+@implementation PlayingHighlight
+- (void)refresh {
+    NSDictionary *state = app.playback;
+    NSString *current = self.kind == 1 ? state[@"path"] : app.playbackContext;
+    BOOL active = state && self.path.length && [ItemPath(self.path) isEqual:ItemPath(current)];
+    BOOL playing = active && [state[@"playing"] boolValue];
+    if (self.active == active && self.playing == playing) return;
+    self.active = active;
+    self.playing = playing;
+    self.layer.backgroundColor = active ? Color(0x203b2e).CGColor : NSColor.clearColor.CGColor;
+    self.title.textColor = active ? Color(0x8bf6ad) : Color(0xf5fbf7);
+    self.badge.hidden = !active;
+    self.badge.image = Symbol(playing ? @"waveform" : @"play.fill", 17);
+    self.badge.toolTip = self.badge.accessibilityLabel = playing ? @"Сейчас играет · Пауза" : @"Продолжить воспроизведение";
+}
+@end
+
 @implementation Pulse (Views)
 // Mirror only visible destinations, including the current selection from Blood.
 - (void)updateTabs {
@@ -287,7 +318,7 @@ static NSString *Clock(double time) {
     CGFloat x = floor((NSWidth(self.tabs.bounds) - width * links.count)/2);
     for (ActionButton *link in links) {
         NSString *title = [link.command isEqual:@"collection"] ? @"Коллекция" : link.accessibilityLabel;
-        ActionButton *tab = Button(self.tabs,NSMakeRect(x,3,width,48),icons[link.command],title,link.command,0,@"icon");
+        ActionButton *tab = Button(self.tabs,NSMakeRect(x,1,width,44),icons[link.command],title,link.command,0,@"icon");
         tab.imagePosition = NSImageAbove;
         tab.font = [NSFont systemFontOfSize:width < 92 ? 10 : 11 weight:NSFontWeightMedium];
         tab.title = title;
@@ -298,6 +329,7 @@ static NSString *Clock(double time) {
 }
 
 - (void)updateTransport {
+    for (PlayingHighlight *highlight in playingHighlights) [highlight refresh];
     NSDictionary *state = self.playback;
     BOOL playing = [state[@"playing"] boolValue];
     NSString *title = [state[@"title"] length] ? state[@"title"] : self.selected[@"title"] ?: @"Мой поток";
@@ -361,20 +393,20 @@ static NSSlider *Slider(NSRect rect, NSString *title) {
 static void Player(void) {
     CGFloat width = app.player.bounds.size.width;
     if (NSHeight(app.player.bounds) > 86) {
-        app.cover = Art(app.player, NSMakeRect(13,8,36,36), 7);
-        app.trackTitle = Label(app.player, NSMakeRect(59,7,width-144,19), @"", 14, @"title");
-        app.artist = Label(app.player, NSMakeRect(59,27,width-144,17), @"", 12, @"muted");
-        Button(app.player, NSMakeRect(9,4,width-94,42), @"", @"Мини-плеер", @"mini", 0, @"overlay");
-        Button(app.player, NSMakeRect(width-81,8,36,36), @"heart", @"В любимое", @"playerLike", 0, @"icon");
-        Button(app.player, NSMakeRect(width-43,8,36,36), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
-        app.elapsed = Label(app.player, NSMakeRect(12,50,42,18), @"", 11, @"muted");
-        app.length = Label(app.player, NSMakeRect(width-54,50,42,18), @"", 11, @"muted");
+        app.cover = Art(app.player, NSMakeRect(13,5,32,32), 7);
+        app.trackTitle = Label(app.player, NSMakeRect(55,4,width-140,19), @"", 14, @"title");
+        app.artist = Label(app.player, NSMakeRect(55,23,width-140,17), @"", 12, @"muted");
+        Button(app.player, NSMakeRect(9,2,width-94,38), @"", @"Мини-плеер", @"mini", 0, @"overlay");
+        Button(app.player, NSMakeRect(width-81,3,36,36), @"heart", @"В любимое", @"playerLike", 0, @"icon");
+        Button(app.player, NSMakeRect(width-43,3,36,36), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
+        app.elapsed = Label(app.player, NSMakeRect(12,78,42,17), @"", 11, @"muted");
+        app.length = Label(app.player, NSMakeRect(width-54,78,42,17), @"", 11, @"muted");
         app.length.alignment = NSTextAlignmentRight;
-        app.progress = Slider(NSMakeRect(55,48,width-110,19), @"Позиция");
+        app.progress = Slider(NSMakeRect(55,77,width-110,18), @"Позиция");
         CGFloat edge = NSMinX([app.player.subviews firstObject].frame);
         for (ActionButton *b in app.player.subviews)
             if ([b isKindOfClass:ActionButton.class] && [b.command isEqual:@"repeat"]) edge = NSMinX(b.frame);
-        app.volume = Slider(NSMakeRect(39,80,MIN(108,edge-43),19), @"Громкость");
+        app.volume = Slider(NSMakeRect(39,50,MIN(108,edge-43),19), @"Громкость");
         [app updateTransport];
         return;
     }
@@ -440,6 +472,17 @@ static void DrawItem(NSView *parent, NSUInteger index, CGFloat x, CGFloat y, CGF
             return;
         }
         CGFloat size = row ? 44 : width;
+        PlayingHighlight *highlight = nil;
+        if (kind == 1 || kind == 2 || kind == 4) {
+            highlight = [[PlayingHighlight alloc] initWithFrame:NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58)];
+            highlight.path = entry[@"path"];
+            highlight.kind = kind;
+            highlight.wantsLayer = YES;
+            highlight.layer.cornerRadius = 9;
+            [parent addSubview:highlight];
+            if (!playingHighlights) playingHighlights = [NSHashTable weakObjectsHashTable];
+            [playingHighlights addObject:highlight];
+        }
         CGFloat radius = kind == 3 ? size/2 : row ? 7 : 12;
         NSImageView *image = Art(parent, NSMakeRect(x,y,size,size), radius);
         if (kind == 6) image.layer.backgroundColor = Color(0xe8f2ed).CGColor;
@@ -452,11 +495,23 @@ static void DrawItem(NSView *parent, NSUInteger index, CGFloat x, CGFloat y, CGF
         BOOL narrow = row && width < 440;
         CGFloat tx = row ? x + (narrow ? 53 : 61) : x, ty = row ? y+1 : y+size+11;
         CGFloat textWidth = row ? width - (narrow ? 124 : 202) : width;
-        Label(parent, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
+        NSTextField *titleLabel = Label(parent, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
         Label(parent, NSMakeRect(tx,ty+22,textWidth,19), subtitle, 13, @"muted");
         if (row && !narrow) Label(parent, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
         Button(parent, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
             [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
+        if (highlight) {
+            CGFloat badgeSize = row ? 36 : 32;
+            CGFloat bx = row ? x+4 : x+7;
+            CGFloat by = row ? y+4 : y+size-39;
+            ActionButton *badge = Button(parent, NSMakeRect(bx,by,badgeSize,badgeSize), @"waveform",
+                @"Сейчас играет", @"toggle", index, @"badge");
+            badge.identifier = @"playingBadge";
+            badge.hidden = YES;
+            highlight.title = titleLabel;
+            highlight.badge = badge;
+            [highlight refresh];
+        }
         if (row && ![command isEqual:@"playRecent"]) {
             Button(parent, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью",
                 @"reveal", index, @"icon");
@@ -631,7 +686,7 @@ void pulse_finish(double height) {
                 page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
                 page == 12 ? (app.signedIn ? @"В этом разделе пока нет уведомлений" : @"Войди в Звук, чтобы увидеть уведомления") :
                 page == 1 ? @"По этому запросу ничего не найдено" : @"В этом разделе пока нет записей");
-            CGFloat inset = width < 620 ? 16 : 32;
+            CGFloat inset = width < 620 ? 22 : 32;
             CGFloat span = width - 2*inset;
             NSTextField *text = Paragraph(app.document, NSMakeRect(inset,height,span,60), message, 16);
             CGFloat lines = ceil([text.cell cellSizeForBounds:NSMakeRect(0,0,span,CGFLOAT_MAX)].height);

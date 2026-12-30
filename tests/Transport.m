@@ -105,10 +105,16 @@ static void startTests(void) {
         }
         [app.preferences close];
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
+        NSArray *badges = [app.document.subviews filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSView *v, NSDictionary *bindings) {
+            return [v.identifier isEqual:@"playingBadge"] && !v.hidden;
+        }]];
+        check(badges.count == 1 && [app.entries[[(NSButton *)badges.firstObject tag]][@"path"] isEqual:app.playback[@"path"]], @"only actual playing track marked");
+        check([[(NSButton *)badges.firstObject accessibilityLabel] isEqual:@"Сейчас играет · Пауза"], @"playing badge toggles playback");
         WKWebView *audio = app.audio;
         NSDictionary *route = [app.route copy];
-        [app.window setContentSize:NSMakeSize(390,750)];
+        [app.window setContentSize:NSMakeSize(470,943)];
         [app layout];
+        check(NSHeight(app.player.frame)==96 && NSHeight(app.tabs.frame)==46, @"third-width window has compact transport and navigation");
         check(app.audio == audio && [app.playback[@"playing"] boolValue] && [app.route isEqual:route], @"resize preserves playing session and route");
         [app.window setContentSize:NSMakeSize(1000,700)];
         [app layout];

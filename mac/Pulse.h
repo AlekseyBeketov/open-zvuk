@@ -34,6 +34,7 @@
 @property(strong) NSMutableArray<NSDictionary *> *history;
 @property(strong) NSArray<NSDictionary *> *entries;
 @property(strong) NSDictionary *route, *selected, *playback, *requestedItem;
+@property(copy) NSString *playbackContext;
 @property(strong) WKWebView *catalogue, *audio, *presented, *challengeView;
 @property(strong) WKWebsiteDataStore *bookStore;
 @property(copy) NSDictionary *catalogueRoute, *flowSettings;

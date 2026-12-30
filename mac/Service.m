@@ -245,6 +245,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.presented = view;
     self.web = YES;
     self.scroll.hidden = YES;
+    [self layout];
     self.backButton.enabled = YES;
     view.frame = self.stage.bounds;
     view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -287,6 +288,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     if ([mode isEqual:@"close"]) {
         self.web = NO;
         self.scroll.hidden = NO;
+        [self layout];
         self.backButton.enabled = self.history.count > 0;
         self.presented.autoresizingMask = NSViewNotSizable;
         self.presented.frame = NSMakeRect(0,0,1440,960);
@@ -330,6 +332,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         [self.audio removeFromSuperview];
     }
     self.audio = self.catalogue;
+    NSString *context = self.route[@"path"];
+    self.playbackContext = item && ([context hasPrefix:@"/playlist/"] || [context hasPrefix:@"/release/"]) ? context : nil;
     self.selected = item ?: @{@"title":@"Мой поток", @"subtitle":@"Звук"};
     self.playback = nil;
     self.waitingForPlayer = YES;
@@ -542,6 +546,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             [self.audio removeFromSuperview];
             self.audio = view;
             self.selected = nil;
+            self.playbackContext = nil;
         }
         if ([data[@"started"] isEqual:@YES]) {
             self.eqActive = 0;

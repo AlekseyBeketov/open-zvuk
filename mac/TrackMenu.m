@@ -3,6 +3,7 @@
 static void RunAction(NSDictionary *context, NSString *action, NSInteger index) {
     WKWebView *view = context[@"view"];
     if ((view != app.audio && view != app.catalogue) || app.challengeView || app.web) return;
+    if ([action isEqual:@"flow"]) app.playbackContext = nil;
     if ([action isEqual:@"flow"] && view != app.audio) {
         [app.audio pauseAllMediaPlaybackWithCompletionHandler:nil];
         [app.audio removeFromSuperview];
