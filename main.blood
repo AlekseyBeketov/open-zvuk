@@ -64,7 +64,8 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     else if action == "digital" { navigate(mut s, 14, "/radio/digital", "Цифровые станции", 0) }
     else if action == "library" { navigate(mut s, 15, "/collection", select(index), index) }
     else if action == "settings" { navigate(mut s, 16, "/", "Эквалайзер", 0) }
-    else if action == "flowMood" || action == "flowPopularity" || action == "flowChoice" || action == "flowReset" {
+    else if action == "flowExpand" || action == "flowApply" ||
+            action == "flowMood" || action == "flowPopularity" || action == "flowChoice" || action == "flowReset" {
         Desktop.local(action, index)
         return
     }

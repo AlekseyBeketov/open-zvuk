@@ -19,17 +19,17 @@
     const noticeTabs = ["Все", "Музыка", "Подкасты", "Книги", "Профили"];
     let noticeTab = 0;
     function tabButton(name) {
-        const container = document.querySelector("main") || document;
-        return all(container, 'button,[role="tab"],[role="button"],a,label,[class*="Chip"],[class*="Tab"]')
+        const container = document.querySelector('[class*="NotificationsListing_root"]') || document.querySelector("main") || document;
+        return all(container, 'button,[role="tab"],[role="button"],a,label,[class*="Chip"],[class*="Tab"],[class*="NotificationsListing_tab"]')
             .find(node => clean(node.textContent) === name);
     }
     function likeButton(row) {
         return row?.querySelector('button[class*="LikeButton"],button[class*="FavoriteButton"],button[class*="likeButton"],button[aria-label*="любим" i]');
     }
     function notices(add) {
-        const container = document.querySelector("main") || document;
+        const container = document.querySelector('[class*="NotificationsListing_root"]') || document.querySelector("main") || document;
         let group = "";
-        for (const element of all(container, 'h2,h3,[class*="roupTitle"],[class*="ectionTitle"],a[href^="/"]')) {
+        for (const element of all(container, 'h2,h3,[class*="NotificationsListingContent_title"],[class*="roupTitle"],[class*="ectionTitle"],a[href^="/"]')) {
             if (element.tagName !== "A") {
                 group = clean(element.textContent);
                 continue;
@@ -43,7 +43,8 @@
                     row.parentElement.querySelectorAll('a[href^="/track/"]').length <= 1) row = row.parentElement;
             }
             const kind = kinds[match[1]];
-            if (kind !== 1 && row.querySelector('a[href^="/track/"]')) continue;
+            const primary = row.querySelector('a[class*="Info_titleRow"],a[href^="/track/"]');
+            if (primary && primary.pathname !== element.pathname) continue;
             const label = clean(element.textContent) || clean(row.querySelector('a[href="' + element.pathname + '"]')?.textContent);
             if (!label) continue;
             const text = lines(row);
@@ -52,7 +53,7 @@
             const subtitle = artist || text.find(v => v !== label && v !== age && v !== group) || "";
             const like = likeButton(row);
             const on = like && (like.getAttribute("aria-pressed") === "true" || /active|liked|selected|убрать/i.test(like.className + " " + like.getAttribute("aria-label")));
-            add(row, kind, element.pathname, label, clean(subtitle), cover(row), "", {group, age, like: like ? (on ? 2 : 1) : 0});
+            add(row, kind, element.pathname, label, clean(subtitle), cover(row), "", {group, age, playable: !!row.querySelector(playButton), like: like ? (on ? 2 : 1) : 0});
         }
     }
 
@@ -183,6 +184,11 @@
             total: Number(document.querySelector('[class*="FavoriteTrackStaticCard_root"]')?.innerText.match(/(\d+)\s+трек/)?.[1] || 0),
             offset, paging: !!pageTimer, entries: rows
         };
+        if (location.pathname === "/notifications") {
+            const active = document.querySelector('[class*="NotificationsListing_tab"][class*="Tab_tabActive"]');
+            const selected = noticeTabs.indexOf(clean(active?.textContent));
+            if (selected >= 0) payload.noticeTab = noticeTab = selected;
+        }
         const key = JSON.stringify(payload);
         if (key !== previous) {
             previous = key;
@@ -283,6 +289,8 @@
             case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "login": return click(findLogin());
             case "settings":
+            case "flowExpand":
+            case "flowApply":
             case "flowChoice":
             case "flowMood":
             case "flowPopularity":

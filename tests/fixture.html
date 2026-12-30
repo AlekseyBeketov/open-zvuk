@@ -37,6 +37,10 @@ if (location.pathname === "/") {
     settings.onclick = () => {
         if (document.querySelector("section")) return;
         const dialog = document.createElement("section");
+        dialog.className = "Settings_wrapper";
+        const expand = document.createElement("button");
+        expand.className = "Settings_genreButton";
+        expand.textContent = "Все";
         dialog.innerHTML = '<h2>Настроить поток</h2><div style="width:640px;height:160px;position:relative"><i style="position:absolute;left:50%;top:50%"></i></div>' +
             '<p>Популярность</p><input type="range" min="0" max="100" value="50"><p>Жанры</p>' +
             '<button aria-pressed="false">Рок</button><button>Инди</button><p>Язык</p><button aria-pressed="true">Все языки</button><button>Русское</button>' +
@@ -51,14 +55,35 @@ if (location.pathname === "/") {
             style.left = (e.clientX-rect.x)+"px";
             style.top = (e.clientY-rect.y)+"px";
         };
+        dialog.append(expand);
+        expand.onclick = () => {
+            const sheet = dialog.cloneNode(true);
+            sheet.className = "WaveSettingsModal_wrapper";
+            sheet.querySelector(".Settings_genreButton").remove();
+            sheet.querySelectorAll("button")[5].textContent = "Применить";
+            const language = document.createElement("label");
+            language.append("Русское");
+            const radio = document.createElement("button");
+            radio.setAttribute("role", "radio");
+            radio.setAttribute("aria-checked", "false");
+            radio.onclick = () => radio.setAttribute("aria-checked", "true");
+            language.append(radio);
+            sheet.querySelectorAll("button")[3].hidden = true;
+            sheet.append(language);
+            sheet.querySelectorAll("button")[5].onclick = () => sheet.remove();
+            sheet.querySelectorAll("button")[0].onclick = e => e.currentTarget.setAttribute("aria-pressed", "true");
+            sheet.querySelectorAll("button")[4].onclick = () => sheet.querySelector("button").setAttribute("aria-pressed", "false");
+            document.body.append(sheet);
+        };
         document.body.append(dialog);
     };
 }
 if (location.pathname === "/notifications") {
     const main = document.createElement("main");
-    main.innerHTML = '<button>Все</button><button>Музыка</button><button>Подкасты</button><button>Книги</button><button>Профили</button><h2>В этом месяце</h2>';
+    main.innerHTML = '<button>Все</button><button>Музыка</button><button>Подкасты</button><button>Книги</button><button>Профили</button><h5 class="NotificationsListingContent_title">В этом месяце</h5>';
     document.body.append(main);
     main.append(document.querySelector('[data-entity-id="10"]'));
+    main.querySelector("div").innerHTML = '<button class="PlayButton_button"></button><a href="/artist/8">Автор</a><a class="Info_titleRow" href="/release/9">Выпуск</a>';
     const like = document.createElement("button");
     like.className = "LikeButton";
     like.onclick = () => like.setAttribute("aria-pressed", "true");

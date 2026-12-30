@@ -114,13 +114,25 @@ double pulse_mixer(double width) {
         slider.frame = NSMakeRect(32,310,width,24);
         slider.enabled = [state[@"slider"] boolValue];
         slider.continuous = NO;
+        if ([state[@"steps"] integerValue] > 1) {
+            slider.numberOfTickMarks = [state[@"steps"] integerValue];
+            slider.allowsTickMarkValuesOnly = YES;
+        }
         slider.trackFillColor = Color(0x8bf6ad);
         slider.accessibilityLabel = @"Популярность";
         [app.document addSubview:slider];
-        CGFloat y = Options(state[@"options"], NO, 352, width);
-        y = Options(state[@"options"], YES, y, width);
+        CGFloat y = 352;
+        if ([state[@"expand"] boolValue]) {
+            Button(app.document, NSMakeRect(32,y,width,45), @"music.note.list", @"Выбрать жанры и язык", @"flowExpand", 0, @"account");
+            y += 65;
+        } else {
+            y = Options(state[@"options"], NO, y, width);
+            y = Options(state[@"options"], YES, y, width);
+        }
+        BOOL modal = [state[@"modal"] boolValue];
         Button(app.document, NSMakeRect(32,y+4,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
-        NSButton *start = Button(app.document, NSMakeRect(208,y+4,width-176,44), @"play.fill", @"Запустить поток", @"flow", 0, @"primary");
+        NSButton *start = Button(app.document, NSMakeRect(208,y+4,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
+            modal ? @"flowApply" : @"flow", 0, @"primary");
         start.enabled = !app.errorText;
         return y + 73;
     }

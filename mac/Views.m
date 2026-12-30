@@ -407,7 +407,7 @@ double pulse_notices(double width) {
             NSInteger like = [row[@"like"] integerValue];
             if (like) Button(app.document, NSMakeRect(width-47,y+19,36,36),
                 like == 2 ? @"heart.fill" : @"heart", like == 2 ? @"Убрать из любимого" : @"В любимое", @"like", i, @"icon");
-            BOOL track = [row[@"kind"] integerValue] == 1;
+            BOOL track = [row[@"playable"] boolValue] || [row[@"kind"] integerValue] == 1;
             Button(app.document, NSMakeRect(width-5,y+19,36,36), track ? @"play.fill" : @"chevron.right",
                 track ? @"Слушать" : @"Открыть", track ? @"play" : @"open", i, @"icon");
             y += 76;

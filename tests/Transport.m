@@ -123,6 +123,7 @@ static void startTests(void) {
     });
     step(1.0, ^{
         check(!app.web && app.entries.count == 1 && [app.entries.firstObject[@"group"] isEqual:@"В этом месяце"], @"native notifications group");
+        check([app.entries.firstObject[@"kind"] integerValue] == 2 && [app.entries.firstObject[@"playable"] boolValue], @"one playable release per notification");
         [app emit:@"like" index:0];
     });
     step(0.8, ^{
@@ -143,6 +144,10 @@ static void startTests(void) {
     });
     step(0.8, ^{
         check(fabs([app.flowSettings[@"popularity"] doubleValue]-.8)<.01, @"popularity from page");
+        [app emit:@"flowExpand" index:0];
+    });
+    step(0.8, ^{
+        check([app.flowSettings[@"modal"] boolValue], @"open genre and language choices");
         [app emit:@"flowChoice" index:1];
     });
     step(0.8, ^{
@@ -151,6 +156,14 @@ static void startTests(void) {
     });
     step(0.8, ^{
         check(![app.flowSettings[@"options"][1][@"selected"] boolValue], @"reset accepted");
+        [app emit:@"flowChoice" index:3];
+    });
+    step(0.8, ^{
+        check([app.flowSettings[@"options"][3][@"selected"] boolValue], @"selected language read from nested radio button");
+        [app emit:@"flowApply" index:0];
+    });
+    step(0.8, ^{
+        check(![app.flowSettings[@"modal"] boolValue], @"apply settings before playback");
         [app emit:@"flow" index:0];
     });
     step(1.0, ^{

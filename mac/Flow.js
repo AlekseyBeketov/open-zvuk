@@ -6,25 +6,28 @@
     const find = (root, name) => [...root.querySelectorAll("button,[role=button],label,a,div,span")]
         .find(el => text(el) === name && el.getBoundingClientRect().width);
     const pressed = el => el.matches(':checked,[aria-checked=true],[aria-pressed=true],[aria-selected=true]') ||
-        !!el.querySelector('input:checked') || /(?:_|\s)(?:active|selected|checked|chosen)(?:_|\s|$)/i.test(el.className) ||
+        !!el.querySelector('input:checked,[aria-checked=true],[data-state="checked"]') || /(?:_|\s)(?:active|selected|checked|chosen)(?:_|\s|$)/i.test(el.className) ||
         getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)";
     const languages = ["Все языки", "Зарубежное", "Русское", "Без слов"];
     const genres = ["Классика", "Эмбиент", "Электроника", "Фолк", "Хип-хоп", "Инди", "Инструментал",
         "Метал", "Поп", "Рок", "Саундтреки", "Джаз", "Блюз", "Шансон", "Регги", "R&B", "Панк", "Кантри"];
     const unit = n => Math.min(1, Math.max(0, n));
     let dialog, play, pad, slider, moodPoint, sliderPoint, choices = [], last = "";
-    let pending = null, rejected = false;
+    let pending = null, rejected = false, modal = false, expand;
     function locate() {
-        play = find(document, "Запустить поток");
-        dialog = play?.parentElement;
+        const sheet = document.querySelector('[class*="WaveSettingsModal_wrapper"]');
+        modal = !!sheet;
+        play = sheet ? find(sheet, "Применить") : find(document, "Запустить поток");
+        dialog = sheet || play?.closest('[class*="Settings_wrapper"]') || play?.parentElement;
         while (dialog && !text(dialog).includes("Популярность")) dialog = dialog.parentElement;
-        if (!dialog || dialog === document.body || !find(dialog, "Все языки")) return false;
-        pad = [...dialog.querySelectorAll("div,section,canvas,svg")].filter(el => {
+        if (!dialog || !play || dialog === document.body) return false;
+        expand = dialog.querySelector('button[class*="Settings_genreButton"]');
+        pad = dialog.querySelector('[class*="TrackpadMood_trackpad__"]') || [...dialog.querySelectorAll("div,section,canvas,svg")].filter(el => {
             const rect = el.getBoundingClientRect();
             return rect.width > 220 && rect.height > 70 && rect.height < 360 &&
                 !text(el).includes("Популярность") && !text(el).includes("Жанры");
         }).sort((a,b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
-        slider = dialog.querySelector('input[type=range],[role=slider],[class*="Slider_root"],[class*="Range_root"]');
+        slider = dialog.querySelector('[class*="StepInput_stepInputRoot"],input[type=range],[role=slider],[class*="Slider_root"],[class*="Range_root"]');
         if (slider && slider.getBoundingClientRect().width < 80) slider = slider.parentElement;
         if (!slider) {
             const label = find(dialog, "Популярность");
@@ -32,7 +35,9 @@
         }
         moodPoint = pad?.querySelector('[class*="thumb" i],[class*="cursor" i],[class*="handle" i],[class*="knob" i],[style*="left"]');
         sliderPoint = slider?.querySelector('[class*="thumb" i],[class*="handle" i],[style*="left"]');
-        choices = [...genres, ...languages].map(name => ({name, el: find(dialog, name)})).filter(c => c.el);
+        const inputs = dialog.querySelectorAll('[class*="WaveSettingsModal_checkboxRoot"],[class*="WaveSettingsModal_radioRoot"]');
+        choices = inputs.length ? [...inputs].map(el => ({name:text(el), el})) :
+            [...genres, ...languages].map(name => ({name, el: find(dialog, name)})).filter(c => c.el);
         return true;
     }
     function position(area, marker, vertical = false) {
@@ -43,9 +48,11 @@
     function publish() {
         if (!locate()) return false;
         const range = slider?.matches("input[type=range]") ? slider : slider?.querySelector('input[type=range]');
-        const value = range ? (+range.value - +range.min) / (+(range.max || 100) - +range.min) : position(slider, sliderPoint);
+        const progress = slider?.querySelector('[class*="StepInput_stepInputProgress"]');
+        const steps = slider?.querySelectorAll('button[class*="StepInput_dotContainerDot"]').length || 0;
+        const value = progress ? parseFloat(progress.style.width)/100 : range ? (+range.value - +range.min) / (+(range.max || 100) - +range.min) : position(slider, sliderPoint);
         const snapshot = {type: "flowSettings", x: position(pad, moodPoint), y: position(pad, moodPoint, true),
-            popularity: unit(value), pad: !!pad, slider: !!slider && slider.getBoundingClientRect().width > 80,
+            steps, modal, expand: !!expand, popularity: unit(value), pad: !!pad, slider: !!slider && slider.getBoundingClientRect().width > 80,
             options: choices.map(({name, el}) => ({name, language: languages.includes(name), selected: pressed(el)}))};
         const key = JSON.stringify(snapshot);
         if (pending) {
@@ -85,17 +92,24 @@
         } else {
             if (!locate()) return false;
             if (pending) return false;
-            if (action === "flowStart") {
+            if (action === "flowExpand") {
+                if (!expand) return false;
+                expand.click();
+            } else if (action === "flowApply") {
+                if (!modal || rejected || play.disabled) return false;
+                play.click();
+            } else if (action === "flowStart") {
+                if (modal) return false;
                 if (rejected) return false;
                 if (play.disabled) return false;
                 play.click();
                 return true;
-            }
-            if (action === "flowChoice") {
+            } else if (action === "flowChoice") {
                 if (choices[value]?.name !== key) return false;
                 const expected = languages.includes(key) || !pressed(choices[value].el);
                 pending = state => state.options.some(option => option.name === key && option.selected === expected);
-                choices[value].el.click();
+                const choice = choices[value].el;
+                (choice.querySelector('[role="radio"],[role="checkbox"]') || choice).click();
             } else if (action === "flowReset") {
                 const reset = find(dialog, "Сбросить");
                 if (!reset) return false;
@@ -107,7 +121,12 @@
                 pending = state => Math.abs(state.x-x) < .07 && Math.abs(state.y-y) < .08;
             } else if (action === "flowPopularity") {
                 const range = slider?.matches("input[type=range]") ? slider : slider?.querySelector('input[type=range]');
-                if (range) {
+                const dots = slider?.querySelectorAll('button[class*="StepInput_dotContainerDot"]');
+                if (dots?.length > 1) {
+                    const index = Math.round(unit(value/1000) * (dots.length-1));
+                    dots[index].click();
+                    value = 1000 * index / (dots.length-1);
+                } else if (range) {
                     const v = +range.min + unit(value / 1000) * (+(range.max || 100) - +range.min);
                     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, String(v));
                     range.dispatchEvent(new Event("input", {bubbles:true}));
@@ -127,5 +146,7 @@
         setTimeout(publish, 280);
         return true;
     };
-    globalThis.pulseReadFlow = () => { if (dialog?.isConnected) publish(); };
+    globalThis.pulseReadFlow = () => {
+        if (dialog?.isConnected || pending || document.querySelector('[class*="WaveSettingsModal_wrapper"]')) publish();
+    };
 })();

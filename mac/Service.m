@@ -25,7 +25,7 @@ static NSArray *ReadEntries(id values) {
                               options:NSRegularExpressionSearch].location == NSNotFound) continue;
         [out addObject:@{@"kind":@(kind), @"title":title, @"path":path, @"subtitle":String(row[@"subtitle"]),
                         @"image":String(row[@"image"]), @"duration":String(row[@"duration"]),
-                        @"group":String(row[@"group"]), @"age":String(row[@"age"]),
+                        @"group":String(row[@"group"]), @"age":String(row[@"age"]), @"playable":@([row[@"playable"] isEqual:@YES]),
                         @"like":[row[@"like"] isKindOfClass:NSNumber.class] ? @([row[@"like"] integerValue]) : @0}];
     }
     return out;
@@ -313,12 +313,13 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     if ([type isEqual:@"flowSettings"]) {
         if (view != self.catalogue || [self.route[@"page"] integerValue] != 16) return;
-        for (NSString *key in @[@"x", @"y", @"popularity", @"pad", @"slider"]) {
+        for (NSString *key in @[@"x", @"y", @"popularity", @"pad", @"slider", @"modal", @"expand"]) {
             NSNumber *v = data[key];
             if (![v isKindOfClass:NSNumber.class] || !isfinite(v.doubleValue) || v.doubleValue < 0 || v.doubleValue > 1) return;
         }
+        if (![data[@"steps"] isKindOfClass:NSNumber.class] || [data[@"steps"] unsignedIntegerValue] > 30) return;
         NSArray *options = data[@"options"];
-        if (![options isKindOfClass:NSArray.class] || !options.count || options.count > 48) return;
+        if (![options isKindOfClass:NSArray.class] || (!options.count && ![data[@"expand"] boolValue]) || options.count > 48) return;
         for (NSDictionary *option in options) {
             if (![option isKindOfClass:NSDictionary.class] || !String(option[@"name"]).length ||
                 [option[@"name"] length] > 45 || ![option[@"language"] isKindOfClass:NSNumber.class] ||
