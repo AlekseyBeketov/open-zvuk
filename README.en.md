@@ -16,7 +16,7 @@ I built Pulse because I wanted a dedicated Mac app for a service I enjoy. This i
 
 The app’s interface is in Russian.
 
-- **Мой поток → Настроить** and **Эквалайзер** open the same recommendation controls. Set mood, popularity, genre and language. These settings do not change audio frequencies.
+- **Мой поток → Настроить** and **Эквалайзер** open the same recommendation controls. Move the mood point and set popularity. Choose **Выбрать жанры и язык** to select genres and language, then **Применить** to apply and **Запустить поток** to start. Some versions of Zvuk present all controls together. These settings do not change audio frequencies.
 - **Моя коллекция** shows playlists, albums and artists. Browse favorites in groups of 30. Bookmarks stay on your Mac. The heart changes your Zvuk favorites.
 - The **bell** opens notifications with music, podcast, book and profile filters.
 - **Настройки** lets you hide sidebar sections and manage diagnostics. Click the artwork in the playback bar to switch to the mini player.
@@ -55,6 +55,6 @@ Player tests use a separate app, a local page and a silent WAV file. No account 
 
 Pulse relies on the website’s controls. Changes to the site can affect actions and filters. Only loaded catalog entries are shown. The book index uses a temporary profile because the main session redirected it to an error page. Selected books use the main profile.
 
-[Zvuk LLC](https://zvuk.com/info-it) owns the service. Pulse is independent of Zvuk and [Sber](https://www.sberbank.ru/ru/person). Official resources include [Zvuk](https://zvuk.com/), [Help](https://help.zvuk.com/) and [SberPrime](https://sberprime.sber.ru/). [Zvuk’s terms](https://zvuk.com/terms), including section 10, govern access to content. Some features require a subscription.
+[Zvuk LLC](https://zvuk.com/info-it) owns the service. Pulse is independent of Zvuk and [Sber](https://www.sberbank.ru/ru/person). Official resources include [Zvuk](https://zvuk.com/), [Help](https://help.zvuk.com/) and [SberPrime](https://sberprime.sber.ru/). [Zvuk’s terms](https://zvuk.com/terms) govern access to content. Section 10.1 restricts copying, modifying and distributing the service and its content. The author has not obtained separate authorization from Zvuk for this client. Some features require a subscription.
 
 The [MIT License](LICENSE) covers the project’s own code and artwork. The service, music, artwork, catalogs and trademarks belong to their respective owners. See [rights and third-party notices](NOTICE.md). [Bloodify](https://github.com/awesamarth/bloodify) inspired the choice of Blood for a desktop player.
