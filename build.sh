@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 022
 cd "$(dirname "$0")"
 compiler=${BLOOD:-.tools/blood-0.0.26/blood}
 if [ ! -x "$compiler" ]; then
