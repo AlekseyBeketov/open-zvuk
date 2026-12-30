@@ -8,7 +8,7 @@ I built Pulse because I wanted a dedicated Mac app for a service I enjoy. This i
 
 ## Install and update
 
-1. Download `Pulse-0.3.0-arm64.zip` from [release 0.3.0](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.3.0). A SHA-256 checksum is available alongside the archive.
+1. Download `Pulse-0.4.0-arm64.zip` from [release 0.4.0](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.4.0). A SHA-256 checksum is available alongside the archive.
 2. Unzip and move `Пульс.app` to Applications. Quit Pulse with ⌘Q before updating. This build has an ad hoc signature and has not been notarized by Apple. macOS may ask for confirmation on first launch. Keep Gatekeeper enabled.
 3. Choose **Войти** and sign in on Zvuk’s page. Pulse has a persistent WebKit profile separate from your browser. If Zvuk asks you to verify your identity, complete the check manually in the same window. Zvuk controls session expiry and verification.
 
@@ -16,8 +16,11 @@ I built Pulse because I wanted a dedicated Mac app for a service I enjoy. This i
 
 The app’s interface is in Russian.
 
-- **Мой поток → Настроить** and **Эквалайзер** open the same recommendation controls. Move the mood point and set popularity. Choose **Выбрать жанры и язык** to select genres and language, then **Применить** to apply and **Запустить поток** to start. Some versions of Zvuk present all controls together. These settings do not change audio frequencies.
-- **Моя коллекция** shows playlists, albums and artists. Browse favorites in groups of 30. Bookmarks stay on your Mac. The heart changes your Zvuk favorites.
+- **Мой поток** on the home screen has a square mood pad and a popularity slider. Choose **Настроить** for genres and language. If Zvuk shows **Применить**, apply the choices before starting the stream.
+- **Эквалайзер** changes playback only in Pulse. Pick one of eight presets or adjust six bands from 60 Hz to 12 kHz. **Ровно** resets the bands. Switch the equalizer off to compare. Sources incompatible with Web Audio keep their original sound.
+- **Любимое** loads more tracks as you scroll. A heart changes your Zvuk library. Removing a favorite leaves the row visible until the list refreshes. If the service only offers a heart on the detail page, Pulse opens that native view. Older local bookmarks are not transferred to your account.
+- In **Моя коллекция**, use a mouse wheel or trackpad to scroll through covers. Choose **Все** to open a full section.
+- The **player** supports track repeat, shuffle and a heart. When Zvuk has no shuffle control, random selection is limited to loaded tracks. Hover over or click **…** to select a playlist. Available actions depend on the item. **Пожаловаться** offers to open Zvuk’s help center.
 - The **bell** opens notifications with music, podcast, book and profile filters.
 - **Настройки** lets you hide sidebar sections and manage diagnostics. Click the artwork in the playback bar to switch to the mini player.
 
@@ -35,7 +38,7 @@ The app’s interface is in Russian.
 
 Pulse has no developer backend, analytics SDK or automatic reporting. The app code does not extract passwords, tokens, cookies or audio stream URLs. Zvuk and its sign-in providers process data when you use their services. Artwork loads from Zvuk’s servers. See [Zvuk’s privacy policy](https://zvuk.com/privacy-policy).
 
-WebKit data, preferences, bookmarks, up to 80 recent items and caches stay on your Mac. Version 0.3.0 enables a local log at `~/Library/Logs/local.zvukbloody.Pulse/Pulse.log`. Entries contain a timestamp, event type and numeric code. They exclude searches, URLs, track names and page contents. The log starts over at about 512 KiB. Under **Настройки → Диагностика**, you can stop logging, reveal the file in Finder or delete it. Review excerpts before sharing them.
+WebKit data, preferences, up to 80 recent items and caches stay on your Mac. Version 0.4.0 enables a local log at `~/Library/Logs/local.zvukbloody.Pulse/Pulse.log`. Entries contain a timestamp, event type and numeric code. They exclude searches, URLs, track names and page contents. The log starts over at about 512 KiB. Under **Настройки → Диагностика**, you can stop logging, reveal the file in Finder or delete it. Review excerpts before sharing them.
 
 ## Build and test
 
@@ -49,7 +52,7 @@ sh build.sh
 open out/Пульс.app
 ```
 
-Player tests use a separate app, a local page and a silent WAV file. No account is needed. Run `sh scripts/release.sh` to create the ZIP and SHA-256 checksum, extract the archive and verify the signature locally.
+Player tests use a separate app, a local page, a silent WAV file and offline test signals for the filters. No account is needed. Run `sh scripts/release.sh` to create the ZIP and SHA-256 checksum, extract the archive and verify the signature locally.
 
 ## Limitations and rights
 
