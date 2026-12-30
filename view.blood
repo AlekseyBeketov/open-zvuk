@@ -158,6 +158,11 @@ fn pagination(y: f64, width: f64, count: u64) -> f64 needs { Desktop } {
 fn catalog(s: State, available: f64) needs { Desktop } {
     Desktop.begin("catalog")
     let width = available - 64.0
+    if s.page == 12 {
+        let bottom = Desktop.notices(width)
+        Desktop.finish(bottom)
+        return
+    }
     let y = 16.0
     if s.filter != 0 {
         Desktop.button(32.0, y, 142.0, 32.0, "chevron.left", "Все разделы", "filter", 0, "more")

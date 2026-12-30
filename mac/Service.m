@@ -24,7 +24,9 @@ static NSArray *ReadEntries(id values) {
         } else if ([path rangeOfString:@"^/(track|release|artist|playlist|abook|podcast)/(synthesis/)?[0-9]+/?(#chapter-[0-9]+)?$"
                               options:NSRegularExpressionSearch].location == NSNotFound) continue;
         [out addObject:@{@"kind":@(kind), @"title":title, @"path":path, @"subtitle":String(row[@"subtitle"]),
-                        @"image":String(row[@"image"]), @"duration":String(row[@"duration"])}];
+                        @"image":String(row[@"image"]), @"duration":String(row[@"duration"]),
+                        @"group":String(row[@"group"]), @"age":String(row[@"age"]),
+                        @"like":[row[@"like"] isKindOfClass:NSNumber.class] ? @([row[@"like"] integerValue]) : @0}];
     }
     return out;
 }
@@ -148,6 +150,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     self.entries = self.pendingSection ? @[] : [self.pages objectForKey:path] ?: @[];
     self.loading = YES;
+    self.notificationTab = 0;
     self.catalogueRoute = route;
     self.catalogueItems = nil;
     BOOL persistent = page != 3;
@@ -164,7 +167,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     NSURL *url = [NSURL URLWithString:[Base stringByAppendingString:path]];
     WKBackForwardListItem *cached = nil;
-    if (reuse && !reload && !self.pendingSection && page != 7 && page != 8 &&
+    if (reuse && !reload && !self.pendingSection && page != 7 && page != 8 && page != 12 &&
         ![self.catalogue.URL isEqual:url]) {
         for (WKBackForwardListItem *entry in self.catalogue.backForwardList.backList.reverseObjectEnumerator) {
             if ([entry.URL isEqual:url]) { cached = entry; break; }
@@ -173,11 +176,6 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     PulseLog(cached ? HistoryRestored : PageLoaded, page);
     if (cached) [self.catalogue goToBackForwardListItem:cached];
     else [self.catalogue loadRequest:[NSURLRequest requestWithURL:url]];
-    if (page == 12) {
-        // Notifications are displayed directly, without a catalogue message.
-        self.loading = NO;
-        return;
-    }
     NSUInteger generation = self.generation;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (generation == self.generation && self.loading) {
@@ -344,6 +342,12 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             if (self.offset != offset) self.scrollTop = YES;
             self.offset = offset;
             self.paging = [data[@"paging"] boolValue];
+        }
+        if ([actual isEqual:@"/notifications"] && [data[@"noticeTab"] isKindOfClass:NSNumber.class]) {
+            NSUInteger tab = [data[@"noticeTab"] unsignedIntegerValue];
+            if (tab > 4) return;
+            if (tab != self.notificationTab) self.scrollTop = YES;
+            self.notificationTab = tab;
         }
         NSArray *items = ReadEntries(data[@"entries"]);
         if (self.pendingSection) {

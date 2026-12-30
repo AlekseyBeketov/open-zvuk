@@ -372,6 +372,50 @@ void pulse_item(uint64_t index, double x, double y, double width, bool row, cons
             saved ? @"Убрать из сохранённых" : @"Сохранить на этом Mac", @"save", index, row ? @"icon" : @"bookmark");
     }
 }
+double pulse_notices(double width) {
+    @autoreleasepool {
+        Label(app.document, NSMakeRect(32,16,width,42), @"Уведомления", 31, @"bold");
+        NSArray *labels = @[@"Все", @"Музыка", @"Подкасты", @"Книги", @"Профили"];
+        CGFloat x = 32;
+        for (NSUInteger i = 0; i < labels.count; i++) {
+            CGFloat w = (CGFloat[]){76,108,124,94,116}[i];
+            Button(app.document, NSMakeRect(x,73,w,36), @"", labels[i], @"noticeTab", i,
+                app.notificationTab == i ? @"primary" : @"account");
+            x += w + 9;
+        }
+        CGFloat y = 132;
+        NSString *group = @"";
+        for (NSUInteger i = 0; i < app.entries.count; i++) {
+            NSDictionary *row = app.entries[i];
+            if ([row[@"group"] length] && ![row[@"group"] isEqual:group]) {
+                group = row[@"group"];
+                Label(app.document, NSMakeRect(32,y+8,width,30), group, 21, @"bold");
+                y += 52;
+            }
+            Panel(app.document, NSMakeRect(32,y,width,1), 0x20382c);
+            NSImageView *cover = Art(app.document, NSMakeRect(32,y+14,48,48), 9);
+            LoadArt(cover, row[@"image"]);
+            if (![row[@"image"] length]) {
+                cover.image = Symbol(@"bell.fill", 22);
+                cover.imageScaling = NSImageScaleProportionallyDown;
+                cover.contentTintColor = Color(0x85ecab);
+            }
+            Label(app.document, NSMakeRect(96,y+15,width-245,22), row[@"title"], 16, @"title");
+            Label(app.document, NSMakeRect(96,y+39,width-245,20), row[@"subtitle"], 14, @"muted");
+            Label(app.document, NSMakeRect(width-139,y+28,76,20), row[@"age"], 13, @"muted");
+            Button(app.document, NSMakeRect(28,y+3,width-92,70), @"", row[@"title"], @"open", i, @"overlay");
+            NSInteger like = [row[@"like"] integerValue];
+            if (like) Button(app.document, NSMakeRect(width-47,y+19,36,36),
+                like == 2 ? @"heart.fill" : @"heart", like == 2 ? @"Убрать из любимого" : @"В любимое", @"like", i, @"icon");
+            BOOL track = [row[@"kind"] integerValue] == 1;
+            Button(app.document, NSMakeRect(width-5,y+19,36,36), track ? @"play.fill" : @"chevron.right",
+                track ? @"Слушать" : @"Открыть", track ? @"play" : @"open", i, @"icon");
+            y += 76;
+        }
+        return y + 10;
+    }
+}
+
 void pulse_finish(double height) {
     @autoreleasepool {
         if (app.surface == app.player) { Player(); return; }
@@ -382,6 +426,7 @@ void pulse_finish(double height) {
             NSString *message = app.errorText ?: (app.loading ? @"Загружаем музыку…" :
                 page == 4 ? @"Сохраняй треки и альбомы значком закладки" :
                 page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
+                page == 12 ? (app.signedIn ? @"В этом разделе пока нет уведомлений" : @"Войди в Звук, чтобы увидеть уведомления") :
                 page == 1 ? @"По этому запросу ничего не найдено" : @"Продолжить в плеере Звука");
             Label(app.document, NSMakeRect(32,height,width-64,26),message,16,@"muted");
             if (app.errorText) Button(app.document, NSMakeRect(32,height+44,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");

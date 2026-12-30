@@ -106,6 +106,18 @@ static void startTests(void) {
     });
     after(7.4, ^{
         check(!app.web && !app.challengeView && !app.errorText, @"return to native screen after verification");
+        [app emit:@"notifications" index:0];
+    });
+    after(8.4, ^{
+        check(!app.web && app.entries.count == 1 && [app.entries.firstObject[@"group"] isEqual:@"В этом месяце"], @"native notifications group");
+        [app emit:@"like" index:0];
+    });
+    after(9.1, ^{
+        check([app.entries.firstObject[@"like"] integerValue] == 2, @"like confirmed by fixture");
+        [app emit:@"noticeTab" index:2];
+    });
+    after(9.9, ^{
+        check(!app.web && app.notificationTab == 2 && [app.entries.firstObject[@"kind"] integerValue] == 5, @"filter notifications");
         exit(0);
     });
 }

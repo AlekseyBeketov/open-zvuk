@@ -16,6 +16,46 @@
             /^https:\/\/(?:cdn-image\.zvuk\.com\/pic|cdn-new\.zvuk\.com\/desktop-data\/_next\/image)\?/.test(url)) || "";
     };
 
+    const noticeTabs = ["Все", "Музыка", "Подкасты", "Книги", "Профили"];
+    let noticeTab = 0;
+    function tabButton(name) {
+        const container = document.querySelector("main") || document;
+        return all(container, 'button,[role="tab"],[role="button"],a,label,[class*="Chip"],[class*="Tab"]')
+            .find(node => clean(node.textContent) === name);
+    }
+    function likeButton(row) {
+        return row?.querySelector('button[class*="LikeButton"],button[class*="FavoriteButton"],button[class*="likeButton"],button[aria-label*="любим" i]');
+    }
+    function notices(add) {
+        const container = document.querySelector("main") || document;
+        let group = "";
+        for (const element of all(container, 'h2,h3,[class*="roupTitle"],[class*="ectionTitle"],a[href^="/"]')) {
+            if (element.tagName !== "A") {
+                group = clean(element.textContent);
+                continue;
+            }
+            const match = element.pathname.match(/^\/(track|release|artist|playlist|abook|podcast)\/(?:synthesis\/)?\d+\/?$/);
+            if (!match || element.origin !== location.origin) continue;
+            let row = element.closest('[class*="ContentItem_wrapper"],[data-entity-id],[class*="NotificationItem"],[class*="NotificationCard"],article,li');
+            if (!row) {
+                row = element;
+                while (row.parentElement && !row.querySelector("button") && row.parentElement !== container &&
+                    row.parentElement.querySelectorAll('a[href^="/track/"]').length <= 1) row = row.parentElement;
+            }
+            const kind = kinds[match[1]];
+            if (kind !== 1 && row.querySelector('a[href^="/track/"]')) continue;
+            const label = clean(element.textContent) || clean(row.querySelector('a[href="' + element.pathname + '"]')?.textContent);
+            if (!label) continue;
+            const text = lines(row);
+            const age = text.find(v => /^\d+\s*(мин|ч|д|нед|мес|г)\.?$/i.test(v)) || "";
+            const artist = [...new Set(all(row, 'a[href^="/artist/"]').map(a => clean(a.textContent)).filter(Boolean))].join(", ");
+            const subtitle = artist || text.find(v => v !== label && v !== age && v !== group) || "";
+            const like = likeButton(row);
+            const on = like && (like.getAttribute("aria-pressed") === "true" || /active|liked|selected|убрать/i.test(like.className + " " + like.getAttribute("aria-label")));
+            add(row, kind, element.pathname, label, clean(subtitle), cover(row), "", {group, age, like: like ? (on ? 2 : 1) : 0});
+        }
+    }
+
     let targets = new Map();
     let previous = "";
     const pageSize = 30;
@@ -55,13 +95,15 @@
         if (!document.querySelector('a[href="/radio"], a[href="/search"], [role=searchbox], [class*="BaseCard_root"]')) return;
         const entries = new Map();
         const nodes = new Map();
-        function add(node, kind, path, title, subtitle, image, duration = "") {
+        function add(node, kind, path, title, subtitle, image, duration = "", extra = {}) {
             if (!title || entries.has(path) || (!favoritePage() && entries.size >= 300)) return;
-            entries.set(path, {kind, path, title, subtitle, image, duration});
+            entries.set(path, {kind, path, title, subtitle, image, duration, ...extra});
             nodes.set(path, node);
         }
 
-        if (["/radio", "/popular/radio", "/radio/fm", "/radio/digital"].includes(location.pathname)) {
+        if (location.pathname === "/notifications") {
+            notices(add);
+        } else if (["/radio", "/popular/radio", "/radio/fm", "/radio/digital"].includes(location.pathname)) {
             for (const card of all(document, '[class*="BaseCard_root"]')) {
                 const title = lines(card)[0];
                 if (title && card.querySelector(playButton)) {
@@ -127,7 +169,7 @@
             rows = rows.slice(offset, offset + pageSize);
         } else offset = 0;
         const payload = {
-            type: "catalog",
+            type: "catalog", noticeTab,
             path: location.pathname,
             login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
             query: location.pathname === "/search" ? new URLSearchParams(location.search).get("query") : null,
@@ -206,6 +248,20 @@
 
     globalThis.pulseCommand = (command, key, value) => {
         switch (command) {
+            case "noticeTab": {
+                if (location.pathname !== "/notifications" || !Number.isInteger(value) || !noticeTabs[value]) return false;
+                const button = tabButton(noticeTabs[value]);
+                if (!click(button)) return false;
+                noticeTab = value;
+                schedule();
+                return true;
+            }
+            case "like": {
+                const button = likeButton(targets.get(key));
+                if (!button?.isConnected || !click(button)) return false;
+                schedule();
+                return true;
+            }
             case "snapshot":
                 previous = "";
                 catalogue();

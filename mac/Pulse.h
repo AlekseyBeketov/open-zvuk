@@ -36,6 +36,7 @@
 @property(copy) NSString *script, *playbackScript, *errorText, *pendingSite;
 @property(copy) NSArray<NSDictionary *> *saved, *recent;
 @property BOOL paging, loading, web, signedIn, scrollTop, waitingForPlayer;
+@property NSUInteger notificationTab;
 @property NSUInteger argument, generation, playRequest, pendingSection, offset, favoritesTotal;
 - (void)setup;
 - (void)emit:(NSString *)command index:(NSUInteger)index;

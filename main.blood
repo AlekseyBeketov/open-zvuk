@@ -21,6 +21,7 @@ extern service Desktop {
     fn kind(index: u64) -> u64 = "pulse_kind"
     fn item(index: u64, x: f64, y: f64, width: f64, row: bool, action: [u8]) = "pulse_item"
     fn heading(x: f64, y: f64, w: f64) = "pulse_heading"
+    fn notices(width: f64) -> f64 = "pulse_notices"
     fn status() -> u64 = "pulse_status"
     fn route(page: u64, path: [u8], title: [u8], index: u64) = "pulse_route"
     fn reset_scroll() = "pulse_reset_scroll"
@@ -61,16 +62,15 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     else if action == "fm" { navigate(mut s, 13, "/radio/fm", "FM-радио", 0) }
     else if action == "digital" { navigate(mut s, 14, "/radio/digital", "Цифровые станции", 0) }
     else if action == "library" { navigate(mut s, 15, "/collection", select(index), index) }
-    else if action == "notifications" {
-        navigate(mut s, 12, "/notifications", "Уведомления", 0)
-        Desktop.site("site")
-        s.web = true
+    else if action == "notifications" { navigate(mut s, 12, "/notifications", "Уведомления", 0) }
+    else if action == "noticeTab" || action == "like" {
+        Desktop.local(action, index)
+        return
     }
     else if action == "back" {
         if s.web {
             Desktop.site("close")
             s.web = false
-            if s.page == 12 && Desktop.back() { s.page = Desktop.current() }
         }
         else if s.filter != 0 { s.filter = 0; Desktop.reset_scroll() }
         else if Desktop.back() { s.page = Desktop.current() }
@@ -84,9 +84,6 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         if action == "login" && (s.page == 3 || s.page == 4 || s.page == 5) {
             navigate(mut s, 0, "/", "Главная", 0)
         }
-        if s.web && s.page == 12 && action == "site" {
-            if Desktop.back() { s.page = Desktop.current() }
-        }
         s.web = !s.web || action != "site"
         if s.web { Desktop.site(action) } else { Desktop.site("close") }
     }
@@ -94,7 +91,6 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     else if action == "hideSite" {
         s.web = false
         Desktop.site("close")
-        if s.page == 12 && Desktop.back() { s.page = Desktop.current() }
     }
     else if action == "toggle" && Desktop.status() == 0 && !s.web {
         let tracks = items(1)

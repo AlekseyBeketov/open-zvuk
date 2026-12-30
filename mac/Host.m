@@ -249,6 +249,12 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         else if ([command isEqual:@"earlier"] || [command isEqual:@"later"]) {
             [app send:command to:app.catalogue key:nil value:0];
         }
+        else if ([command isEqual:@"noticeTab"] && [app.route[@"page"] integerValue] == 12 && index <= 4) {
+            if (index != app.notificationTab) [app send:command to:app.catalogue key:nil value:index];
+        }
+        else if ([command isEqual:@"like"] && index < app.entries.count) {
+            [app send:command to:app.catalogue key:app.entries[index][@"path"] value:0];
+        }
         else if ([command isEqual:@"reveal"] && index < app.entries.count) {
             NSString *key = app.entries[index][@"path"];
             [app showWeb:app.catalogue];
