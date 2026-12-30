@@ -27,6 +27,10 @@ Pulse *app;
     [self emit:slider == self.progress ? @"seek" : @"volume" index:lround(10000 * slider.doubleValue)];
 }
 
+- (void)flowSliderChanged:(NSSlider *)slider {
+    [self emit:@"flowPopularity" index:lround(1000 * slider.doubleValue)];
+}
+
 - (void)setupMenu {
     NSMenu *bar = [NSMenu new];
     NSMenu *main = [NSMenu new];
@@ -248,6 +252,15 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         else if ([command isEqual:@"refresh"]) [app refresh];
         else if ([command isEqual:@"earlier"] || [command isEqual:@"later"]) {
             [app send:command to:app.catalogue key:nil value:0];
+        }
+        else if ([command hasPrefix:@"flow"] && [app.route[@"page"] integerValue] == 16 && app.flowSettings) {
+            NSString *key = nil;
+            if ([command isEqual:@"flowChoice"]) {
+                NSArray *options = app.flowSettings[@"options"];
+                if (index >= options.count) return;
+                key = options[index][@"name"];
+            }
+            [app send:command to:app.catalogue key:key value:index];
         }
         else if ([command isEqual:@"noticeTab"] && [app.route[@"page"] integerValue] == 12 && index <= 4) {
             if (index != app.notificationTab) [app send:command to:app.catalogue key:nil value:index];

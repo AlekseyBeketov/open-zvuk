@@ -29,7 +29,9 @@
 @property(strong) NSDictionary *route, *selected, *playback, *requestedItem;
 @property(strong) WKWebView *catalogue, *audio, *presented, *challengeView;
 @property(strong) WKWebsiteDataStore *bookStore;
-@property(copy) NSDictionary *catalogueRoute;
+@property(copy) NSDictionary *catalogueRoute, *flowSettings;
+@property BOOL pendingFlow;
+- (void)flowSliderChanged:(NSSlider *)slider;
 @property(copy) NSArray *catalogueItems;
 @property(strong) WKContentWorld *world;
 @property(strong) NSCache *pages;

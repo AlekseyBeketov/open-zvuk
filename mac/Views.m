@@ -421,7 +421,7 @@ void pulse_finish(double height) {
         if (app.surface == app.player) { Player(); return; }
         if (app.surface != app.document) return;
         CGFloat width = app.scroll.bounds.size.width;
-        if (app.entries.count == 0 || app.errorText) {
+        if ((!app.entries.count && [app.route[@"page"] integerValue] != 16) || app.errorText) {
             NSUInteger page = [app.route[@"page"] unsignedIntegerValue];
             NSString *message = app.errorText ?: (app.loading ? @"Загружаем музыку…" :
                 page == 4 ? @"Сохраняй треки и альбомы значком закладки" :

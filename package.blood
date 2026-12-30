@@ -4,7 +4,7 @@ Package {
     ffi: Ffi {
         symbols: ["pulse_*"]
         macos: Link {
-            c_sources: ["mac/Host.m", "mac/Views.m", "mac/Service.m", "mac/Preferences.m"]
+            c_sources: ["mac/Host.m", "mac/Views.m", "mac/Service.m", "mac/Preferences.m", "mac/Flow.m"]
             c_flags: ["-fobjc-arc"]
             frameworks: ["AppKit", "Foundation", "WebKit", "QuartzCore", "CoreGraphics", "ImageIO"]
         }

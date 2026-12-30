@@ -5,10 +5,23 @@ static void check(BOOL condition,NSString *message) {
     NSLog(@"%@ %@",condition ? @"PASS" : @"FAIL",message);
     if (!condition) exit(3);
 }
+// Schedule relative to the preceding action. The main run loop can be
+// suspended when the test window is in the background.
+static NSMutableArray<dispatch_block_t> *steps;
+static void runNext(void) {
+    if (!steps.count) return;
+    dispatch_block_t next = steps.firstObject;
+    [steps removeObjectAtIndex:0];
+    next();
+}
+static void step(double delay, dispatch_block_t action) {
+    [steps addObject:^{ after(delay, ^{ action(); runNext(); }); }];
+}
 static void startTests(void) {
+    steps = [NSMutableArray new];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"saved"];
     app.saved = @[];
-    after(1.2, ^{
+    step(1.2, ^{
         check(app.entries.count == 2, @"local catalogue");
         WKWebView *firstPage = app.catalogue;
         [app openRoute:app.route push:YES];
@@ -35,7 +48,7 @@ static void startTests(void) {
         [app emit:@"save" index:0];
         [app emit:@"play" index:0];
     });
-    after(2.1, ^{
+    step(0.9, ^{
         check(![[app.sidebar.subviews filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id v, NSDictionary *bindings) {
             return [v isKindOfClass:ActionButton.class] && [[v command] isEqual:@"kids"];
         }]] count], @"hidden sidebar entry collapses");
@@ -55,7 +68,7 @@ static void startTests(void) {
         [app emit:@"volume" index:3000];
         [app emit:@"toggle" index:0];
     });
-    after(2.7, ^{
+    step(0.8, ^{
         check(fabs([app.playback[@"time"] doubleValue] - 6) < .3, @"seek");
         check(fabs([app.playback[@"volume"] doubleValue]-.3)<.001, @"volume");
         check(![app.playback[@"playing"] boolValue], @"pause");
@@ -63,7 +76,7 @@ static void startTests(void) {
         [app emit:@"previous" index:0];
         [app emit:@"toggle" index:0];
     });
-    after(3.5, ^{
+    step(0.8, ^{
         check([app.playback[@"playing"] boolValue], @"resume");
         [app.audio evaluateJavaScript:@"document.body.dataset.steps" completionHandler:^(id n,NSError *error) {
             check([n isEqual:@"nextprevious"], @"next and previous");
@@ -71,53 +84,78 @@ static void startTests(void) {
             [app emit:@"saved" index:0];
         }];
     });
-    after(4.1, ^{
+    step(0.8, ^{
         check([app.playback[@"volume"] doubleValue] == 0, @"mute");
         [app emit:@"mute" index:0];
         check([app.route[@"page"] integerValue]==4 && app.entries.count==1,@"saved list");
         [app emit:@"save" index:0];
     });
-    after(4.7, ^{
+    step(0.8, ^{
         check(!app.saved.count && !app.entries.count,@"remove bookmark");
         check(app.audio != nil && [app.playback[@"playing"] boolValue],@"player retained on navigation");
         check(fabs([app.playback[@"volume"] doubleValue] - .3)<.001, @"unmute");
         check(!app.web, @"all controls stay native");
         [app emit:@"mini" index:0];
     });
-    after(5.1, ^{
+    step(0.8, ^{
         check(app.mini.visible && [app.miniTitle.stringValue isEqual:@"Fixture one"], @"mini player");
         [app emit:@"mini" index:0];
         [app emit:@"toggle" index:0];
     });
-    after(5.6, ^{
+    step(0.8, ^{
         check(![app.playback[@"playing"] boolValue] && !app.mini.visible, @"pause after navigation");
         [app emit:@"home" index:0];
     });
-    after(6.1, ^{
+    step(0.8, ^{
         check(app.catalogue == app.audio && app.entries.count == 2, @"reuse player after local screen");
         [app.catalogue evaluateJavaScript:@"document.body.insertAdjacentHTML('beforeend', '<button id=challenge>Пройдите проверку, чтобы получить доступ</button>')" completionHandler:nil];
     });
-    after(6.7, ^{
+    step(0.8, ^{
         check(app.web && app.challengeView == app.catalogue, @"verification shown in original view");
         NSUInteger generation = app.generation;
         [app refresh];
         check(app.generation == generation, @"verification never retried automatically");
         [app.catalogue evaluateJavaScript:@"document.querySelector('#challenge').remove()" completionHandler:nil];
     });
-    after(7.4, ^{
+    step(0.8, ^{
         check(!app.web && !app.challengeView && !app.errorText, @"return to native screen after verification");
         [app emit:@"notifications" index:0];
     });
-    after(8.4, ^{
+    step(1.0, ^{
         check(!app.web && app.entries.count == 1 && [app.entries.firstObject[@"group"] isEqual:@"В этом месяце"], @"native notifications group");
         [app emit:@"like" index:0];
     });
-    after(9.1, ^{
+    step(0.8, ^{
         check([app.entries.firstObject[@"like"] integerValue] == 2, @"like confirmed by fixture");
         [app emit:@"noticeTab" index:2];
     });
-    after(9.9, ^{
+    step(0.8, ^{
         check(!app.web && app.notificationTab == 2 && [app.entries.firstObject[@"kind"] integerValue] == 5, @"filter notifications");
+        [app emit:@"settings" index:0];
+    });
+    step(1.7, ^{
+        check(!app.web && [app.flowSettings[@"options"] count] == 4, @"native flow settings");
+        [app emit:@"flowMood" index:700 * 1001 + 250];
+    });
+    step(0.8, ^{
+        check(fabs([app.flowSettings[@"x"] doubleValue]-.7) < .02 && fabs([app.flowSettings[@"y"] doubleValue]-.25) < .02, @"mood from page");
+        [app emit:@"flowPopularity" index:800];
+    });
+    step(0.8, ^{
+        check(fabs([app.flowSettings[@"popularity"] doubleValue]-.8)<.01, @"popularity from page");
+        [app emit:@"flowChoice" index:1];
+    });
+    step(0.8, ^{
+        check([app.flowSettings[@"options"][1][@"selected"] boolValue], @"genre accepted");
+        [app emit:@"flowReset" index:0];
+    });
+    step(0.8, ^{
+        check(![app.flowSettings[@"options"][1][@"selected"] boolValue], @"reset accepted");
+        [app emit:@"flow" index:0];
+    });
+    step(1.0, ^{
+        check(!app.web && [app.playback[@"playing"] boolValue] && [app.route[@"page"] integerValue]==0, @"configured stream plays fixture");
         exit(0);
     });
+    runNext();
 }

@@ -30,6 +30,30 @@ document.body.dataset.steps = "";
 document.querySelectorAll("button[data-step]").forEach(button => {
     button.onclick = () => document.body.dataset.steps += button.dataset.step;
 });
+if (location.pathname === "/") {
+    const settings = document.createElement("button");
+    settings.textContent = "Настроить";
+    document.body.append(settings);
+    settings.onclick = () => {
+        if (document.querySelector("section")) return;
+        const dialog = document.createElement("section");
+        dialog.innerHTML = '<h2>Настроить поток</h2><div style="width:640px;height:160px;position:relative"><i style="position:absolute;left:50%;top:50%"></i></div>' +
+            '<p>Популярность</p><input type="range" min="0" max="100" value="50"><p>Жанры</p>' +
+            '<button aria-pressed="false">Рок</button><button>Инди</button><p>Язык</p><button aria-pressed="true">Все языки</button><button>Русское</button>' +
+            '<button>Сбросить</button><button>Запустить поток</button>';
+        const buttons = dialog.querySelectorAll("button");
+        buttons[0].onclick = () => buttons[0].setAttribute("aria-pressed", "true");
+        buttons[4].onclick = () => buttons[0].setAttribute("aria-pressed", "false");
+        buttons[5].onclick = () => { dialog.remove(); audio.play(); };
+        dialog.querySelector("div").onclick = e => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const style = dialog.querySelector("i").style;
+            style.left = (e.clientX-rect.x)+"px";
+            style.top = (e.clientY-rect.y)+"px";
+        };
+        document.body.append(dialog);
+    };
+}
 if (location.pathname === "/notifications") {
     const main = document.createElement("main");
     main.innerHTML = '<button>Все</button><button>Музыка</button><button>Подкасты</button><button>Книги</button><button>Профили</button><h2>В этом месяце</h2>';

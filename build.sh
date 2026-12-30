@@ -16,7 +16,7 @@ clang -fobjc-arc -framework AppKit mac/Icon.m -o "$temp/icon"
 "$temp/icon" "$temp/Pulse.iconset"
 iconutil -c icns "$temp/Pulse.iconset" -o "$contents/Resources/Pulse.icns"
 cp mac/Info.plist "$contents/Info.plist"
-cp mac/Service.js mac/Playback.js "$contents/Resources/"
+cp mac/Service.js mac/Playback.js mac/Flow.js "$contents/Resources/"
 codesign --force --sign - "$temp/Пульс.app"
 codesign --verify --strict "$temp/Пульс.app"
 if [ -e "$bundle" ]; then

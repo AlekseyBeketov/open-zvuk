@@ -45,6 +45,9 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.world = [WKContentWorld worldWithName:@"Pulse"];
     NSURL *script = [NSBundle.mainBundle URLForResource:@"Service" withExtension:@"js"];
     self.script = [NSString stringWithContentsOfURL:script encoding:NSUTF8StringEncoding error:nil];
+    NSURL *flow = [NSBundle.mainBundle URLForResource:@"Flow" withExtension:@"js"];
+    NSString *flowCode = [NSString stringWithContentsOfURL:flow encoding:NSUTF8StringEncoding error:nil];
+    self.script = [flowCode stringByAppendingString:self.script];
     NSURL *playback = [NSBundle.mainBundle URLForResource:@"Playback" withExtension:@"js"];
     self.playbackScript = [NSString stringWithContentsOfURL:playback encoding:NSUTF8StringEncoding error:nil];
     self.pages = [NSCache new];
@@ -126,6 +129,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     [self site:@"close"];
     self.route = route;
+    self.pendingFlow = page == 16;
+    self.flowSettings = nil;
     self.requestedItem = nil;
     self.errorText = nil;
     self.scrollTop = YES;
@@ -141,7 +146,9 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         return;
     }
     NSString *path = route[@"path"];
-    if (!reload && [self.catalogueRoute isEqual:route] && self.catalogueItems) {
+    if (!reload && self.catalogueItems && ([self.catalogueRoute isEqual:route] ||
+        ([path isEqual:@"/"] && [self.catalogueRoute[@"path"] isEqual:path]))) {
+        self.catalogueRoute = route;
         PulseLog(PageReused, page);
         self.entries = self.catalogueItems;
         self.pendingSection = 0;
@@ -241,7 +248,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     WKWebView *view = [mode isEqual:@"now"] && self.audio ? self.audio : self.catalogue;
     [self showWeb:view];
-    if ([mode isEqual:@"login"] || [mode isEqual:@"settings"]) {
+    if ([mode isEqual:@"login"]) {
         if (self.signedIn && [mode isEqual:@"login"]) mode = @"profile";
         if (self.loading) self.pendingSite = mode;
         else [self send:mode to:view key:nil value:0];
@@ -267,7 +274,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 }
 
 - (void)startItem:(NSDictionary *)item {
-    if (!self.catalogue) return;
+    if (!self.catalogue || (!item && [self.route[@"page"] integerValue] == 16 && !self.flowSettings)) return;
     if (self.catalogue == self.audio && self.playback && [item[@"path"] isEqual:self.selected[@"path"]] &&
         (![self.playback[@"title"] length] || [item[@"title"] isEqual:self.playback[@"title"]])) {
         [self send:@"toggle" to:self.audio key:nil value:0];
@@ -283,7 +290,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.waitingForPlayer = YES;
     NSUInteger request = ++self.playRequest;
     [self updateTransport];
-    [self send:item ? @"play" : @"flow" to:self.audio key:item[@"path"] value:0];
+    NSString *play = item ? @"play" : ([self.route[@"page"] integerValue] == 16 ? @"flowStart" : @"flow");
+    [self send:play to:self.audio key:item[@"path"] value:0];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (request == self.playRequest && self.waitingForPlayer) {
             self.waitingForPlayer = NO;
@@ -300,6 +308,30 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"flowRejected"] && view == self.catalogue && [self.route[@"page"] integerValue] == 16) {
+        PulseLog(CommandUnavailable, 16);
+        [self serviceError:@"Звук не подтвердил изменение. Сбрось настройки или повтори выбор."];
+        return;
+    }
+    if ([type isEqual:@"flowSettings"]) {
+        if (view != self.catalogue || [self.route[@"page"] integerValue] != 16) return;
+        for (NSString *key in @[@"x", @"y", @"popularity", @"pad", @"slider"]) {
+            NSNumber *v = data[key];
+            if (![v isKindOfClass:NSNumber.class] || !isfinite(v.doubleValue) || v.doubleValue < 0 || v.doubleValue > 1) return;
+        }
+        NSArray *options = data[@"options"];
+        if (![options isKindOfClass:NSArray.class] || !options.count || options.count > 48) return;
+        for (NSDictionary *option in options) {
+            if (![option isKindOfClass:NSDictionary.class] || !String(option[@"name"]).length ||
+                [option[@"name"] length] > 45 || ![option[@"language"] isKindOfClass:NSNumber.class] ||
+                ![option[@"selected"] isKindOfClass:NSNumber.class]) return;
+        }
+        self.flowSettings = data;
+        self.errorText = nil;
+        self.loading = NO;
+        [self emit:@"draw" index:0];
+        return;
+    }
     if ([type isEqual:@"verification"]) {
         PulseLog(VerificationRequired, 0);
         self.challengeView = view;
@@ -358,7 +390,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             return;
         }
         self.loading = NO;
-        self.errorText = nil;
+        if ([self.route[@"page"] integerValue] != 16) self.errorText = nil;
         self.entries = self.catalogueItems = items;
         if (![self.route[@"section"] boolValue] && self.offset == 0) {
             if (items.count) [self.pages setObject:items forKey:path];
@@ -366,6 +398,15 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         }
         if ([path isEqual:@"/"] && !self.signedIn && items.count) {
             [NSUserDefaults.standardUserDefaults setObject:items forKey:@"home"];
+        }
+        if (self.pendingFlow && [data[@"canTune"] isEqual:@YES]) {
+            self.pendingFlow = NO;
+            NSUInteger request = self.generation;
+            [self send:@"settings" to:view key:nil value:0];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                if (request == self.generation && !self.flowSettings && !self.errorText)
+                    [self serviceError:@"Звук не открыл настройки потока"];
+            });
         }
         if (self.pendingSite && self.presented == view) {
             NSString *mode = self.pendingSite;
@@ -392,6 +433,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         }
         if (self.waitingForPlayer && [data[@"playing"] boolValue]) {
             self.waitingForPlayer = NO;
+            if ([self.route[@"page"] integerValue] == 16 && !self.selected[@"path"]) [self emit:@"home" index:0];
             PulseLog(PlaybackStarted, 0);
             if (self.selected[@"path"]) [self remember:self.selected];
         }

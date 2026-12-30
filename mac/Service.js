@@ -89,6 +89,7 @@
             verification = true;
             return;
         }
+        globalThis.pulseReadFlow?.();
         if (verification) previous = "";
         verification = false;
         // The intermediate sign-in redirect also uses the catalogue URL.
@@ -170,6 +171,7 @@
         } else offset = 0;
         const payload = {
             type: "catalog", noticeTab,
+            canTune: location.pathname === "/" && all(document, "button").some(b => /^(Настроить|Запустить поток)$/.test(clean(b.innerText))),
             path: location.pathname,
             login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
             query: location.pathname === "/search" ? new URLSearchParams(location.search).get("query") : null,
@@ -275,7 +277,12 @@
             case "later": page(1); return true;
             case "login": return click(findLogin());
             case "settings":
-                return click(all(document, "button").find(b => clean(b.innerText) === "Настроить"));
+            case "flowChoice":
+            case "flowMood":
+            case "flowPopularity":
+            case "flowReset":
+            case "flowStart":
+                return globalThis.pulseFlow(command, key, value);
             case "reveal": {
                 const row = targets.get(key);
                 if (!row?.isConnected) return false;
@@ -285,6 +292,7 @@
             }
             case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "flow":
+                if (document.body.innerText.includes("Настроить поток")) return globalThis.pulseFlow("flowStart");
                 chosenPath = "";
                 return click(document.querySelector('button[class*="ZvukPowerPreset_playButtonActive"]') ||
                     all(document, '[class*="RecentListening_card"]').find(card => lines(card)[0] === "Мой поток")?.querySelector(playButton) ||
