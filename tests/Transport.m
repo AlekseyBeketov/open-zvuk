@@ -23,6 +23,38 @@ static void startTests(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eqEnabled"];
     [app loadEqualizer];
     step(1.2, ^{
+        [app.window setContentSize:NSMakeSize(390,750)];
+        [app emit:@"layout" index:0];
+    });
+    step(.3, ^{
+        check(!app.menuButton.hidden && app.rail.hidden && !app.tabs.hidden, @"compact menu and bottom tabs");
+        check(app.account.title.length == 0 && app.account.imagePosition == NSImageOnly, @"compact profile icon has no clipped text");
+        check(NSWidth(app.scroll.frame) == NSWidth(app.root.bounds), @"compact catalogue uses full width");
+        NSDictionary *route = [app.route copy];
+        [app.menuButton performClick:nil];
+        check(!app.rail.hidden && !app.dismissButton.hidden, @"drawer opens over catalogue");
+        [app.dismissButton performClick:nil];
+        check(app.rail.hidden && app.dismissButton.hidden && [app.route isEqual:route], @"drawer dismissal preserves route");
+        [app.window setContentSize:NSMakeSize(320,360)];
+        [app emit:@"layout" index:0];
+    });
+    step(.3, ^{
+        check(NSWidth(app.root.bounds) >= 320 && NSHeight(app.root.bounds) >= 360 && app.tabs.hidden, @"minimum compact window fits");
+        check(NSWidth(app.progress.frame) > 0 && NSWidth(app.volume.frame) > 0 && NSHeight(app.scroll.frame) > 0, @"compact player controls and content fit");
+        for (NSView *v in app.player.subviews)
+            check(NSContainsRect(app.player.bounds,v.frame), @"player element fits minimum width");
+        [app.window setContentSize:NSMakeSize(1000,700)];
+        [app emit:@"layout" index:0];
+    });
+    step(.3, ^{
+        check(app.menuButton.hidden && !app.rail.hidden && app.tabs.hidden, @"wide window restores sidebar");
+        check(app.account.title.length > 0 && NSMinX(app.scroll.frame) == 208, @"wide profile and catalogue restored");
+        NSRect original = app.window.frame;
+        [app toggleThird:nil];
+        CGFloat expected = MAX(app.window.minSize.width,round(NSWidth(app.window.screen.visibleFrame)/3));
+        check(fabs(NSWidth(app.window.frame)-expected)<1 && app.menuButton.hidden == (NSWidth(app.root.bounds) >= 890), @"right third shortcut chooses responsive width");
+        [app toggleThird:nil];
+        check(NSEqualRects(app.window.frame,original), @"right third shortcut restores frame");
         check(app.entries.count == 2, @"local catalogue");
         NSMutableArray<ActionButton *> *rows = [NSMutableArray new];
         for (ActionButton *b in app.document.subviews)
@@ -73,6 +105,13 @@ static void startTests(void) {
         }
         [app.preferences close];
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
+        WKWebView *audio = app.audio;
+        NSDictionary *route = [app.route copy];
+        [app.window setContentSize:NSMakeSize(390,750)];
+        [app layout];
+        check(app.audio == audio && [app.playback[@"playing"] boolValue] && [app.route isEqual:route], @"resize preserves playing session and route");
+        [app.window setContentSize:NSMakeSize(1000,700)];
+        [app layout];
         [app.audio callAsyncJavaScript:@"return await pulseTrackMenu('/track/10',true,1)" arguments:@{}
             inFrame:nil inContentWorld:app.world completionHandler:^(NSDictionary *info, NSError *error) {
                 check(!error && [info[@"lists"] count]==2 && [info[@"album"] boolValue], @"hover resolves real menu structure");

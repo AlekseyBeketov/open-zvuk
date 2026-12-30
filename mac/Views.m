@@ -101,7 +101,8 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
     BOOL icon = [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"badge"];
     BOOL overlay = [style isEqual:@"overlay"];
     b.restColor = NSColor.clearColor;
-    if ([style isEqual:@"active"]) b.restColor = Color(0x183f2c);
+    b.currentSection = [style isEqual:@"active"];
+    if (b.currentSection) b.restColor = Color(0x183f2c);
     if ([style isEqual:@"account"]) b.restColor = Color(0x20332b);
     if ([style isEqual:@"logo"]) b.restColor = Color(0x0b9650);
     if ([style isEqual:@"badge"]) b.restColor = [NSColor.blackColor colorWithAlphaComponent:.56];
@@ -272,6 +273,30 @@ static NSString *Clock(double time) {
 }
 
 @implementation Pulse (Views)
+// Mirror only visible destinations, including the current selection from Blood.
+- (void)updateTabs {
+    self.tabs.subviews = @[];
+    if (self.tabs.hidden) return;
+    NSDictionary *icons = @{@"home":@"house.fill", @"popular":@"flame", @"collection":@"square.stack", @"favorites":@"heart"};
+    NSMutableArray<ActionButton *> *links = [NSMutableArray new];
+    for (ActionButton *b in self.sidebar.subviews) {
+        if ([b isKindOfClass:ActionButton.class] && icons[b.command] && b.imagePosition == NSImageLeft)
+            [links addObject:b];
+    }
+    CGFloat width = floor(NSWidth(self.tabs.bounds)/MAX(1,links.count));
+    CGFloat x = floor((NSWidth(self.tabs.bounds) - width * links.count)/2);
+    for (ActionButton *link in links) {
+        NSString *title = [link.command isEqual:@"collection"] ? @"Коллекция" : link.accessibilityLabel;
+        ActionButton *tab = Button(self.tabs,NSMakeRect(x,3,width,48),icons[link.command],title,link.command,0,@"icon");
+        tab.imagePosition = NSImageAbove;
+        tab.font = [NSFont systemFontOfSize:width < 92 ? 10 : 11 weight:NSFontWeightMedium];
+        tab.title = title;
+        tab.contentTintColor = link.currentSection ? Color(0x8bf6ad) : Color(0xa3b8ad);
+        tab.accessibilityValue = link.currentSection ? @"Выбрано" : @"";
+        x += width;
+    }
+}
+
 - (void)updateTransport {
     NSDictionary *state = self.playback;
     BOOL playing = [state[@"playing"] boolValue];
@@ -335,6 +360,24 @@ static NSSlider *Slider(NSRect rect, NSString *title) {
 }
 static void Player(void) {
     CGFloat width = app.player.bounds.size.width;
+    if (NSHeight(app.player.bounds) > 86) {
+        app.cover = Art(app.player, NSMakeRect(13,8,36,36), 7);
+        app.trackTitle = Label(app.player, NSMakeRect(59,7,width-144,19), @"", 14, @"title");
+        app.artist = Label(app.player, NSMakeRect(59,27,width-144,17), @"", 12, @"muted");
+        Button(app.player, NSMakeRect(9,4,width-94,42), @"", @"Мини-плеер", @"mini", 0, @"overlay");
+        Button(app.player, NSMakeRect(width-81,8,36,36), @"heart", @"В любимое", @"playerLike", 0, @"icon");
+        Button(app.player, NSMakeRect(width-43,8,36,36), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
+        app.elapsed = Label(app.player, NSMakeRect(12,50,42,18), @"", 11, @"muted");
+        app.length = Label(app.player, NSMakeRect(width-54,50,42,18), @"", 11, @"muted");
+        app.length.alignment = NSTextAlignmentRight;
+        app.progress = Slider(NSMakeRect(55,48,width-110,19), @"Позиция");
+        CGFloat edge = NSMinX([app.player.subviews firstObject].frame);
+        for (ActionButton *b in app.player.subviews)
+            if ([b isKindOfClass:ActionButton.class] && [b.command isEqual:@"repeat"]) edge = NSMinX(b.frame);
+        app.volume = Slider(NSMakeRect(39,80,MIN(108,edge-43),19), @"Громкость");
+        [app updateTransport];
+        return;
+    }
     CGFloat span = MIN(390, width - 580);
     CGFloat x = (width - span) / 2;
     app.cover = Art(app.player, NSMakeRect(24,16,54,54), 9);
@@ -575,6 +618,11 @@ double pulse_notices(double width) {
 void pulse_finish(double height) {
     @autoreleasepool {
         if (app.surface == app.player) { Player(); return; }
+        if (app.surface == app.sidebar) {
+            app.sidebar.frame = NSMakeRect(0,0,208,height);
+            [app updateTabs];
+            return;
+        }
         if (app.surface != app.document) return;
         CGFloat width = app.scroll.bounds.size.width;
         if ((!app.entries.count && [app.route[@"page"] integerValue] != 16) || app.errorText) {

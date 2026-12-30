@@ -10,6 +10,7 @@
 @property(strong) NSColor *restColor;
 @property(strong) NSColor *overColor;
 @property(strong) NSTrackingArea *tracking;
+@property BOOL currentSection;
 - (void)clearHover;
 @end
 
@@ -18,7 +19,12 @@
 @property(strong) NSPanel *preferences;
 @property(strong) NSMutableArray<NSDictionary *> *menuSections;
 @property(strong) Canvas *root, *sidebar, *player, *document, *header, *surface, *stage;
-@property(strong) NSScrollView *scroll;
+@property(strong) NSScrollView *scroll, *navigation;
+@property(strong) Canvas *rail, *tabs;
+@property(strong) ActionButton *menuButton, *dismissButton, *refreshButton;
+@property NSRect previousFrame, thirdFrame;
+- (void)showDrawer:(BOOL)open;
+- (void)toggleThird:(id)sender;
 @property(strong) NSSearchField *search;
 @property(strong) ActionButton *account, *notifications, *backButton, *toggle, *mute, *miniToggle;
 @property(strong) NSTextField *trackTitle, *artist, *elapsed, *length, *miniTitle, *miniArtist;
@@ -89,6 +95,7 @@
 
 @interface Pulse (Views)
 - (void)updateTransport;
+- (void)updateTabs;
 @end
 
 @interface Pulse (Service) <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>

@@ -18,10 +18,13 @@ fn menu_step(h: f64) -> f64 {
 
 fn sidebar(s: State) needs { Desktop } {
     Desktop.begin("sidebar")
-    Desktop.button(18.0, 48.0, 38.0, 38.0, "waveform", "Пульс", "home", 0, "logo")
-    Desktop.label(66.0, 52.0, 120.0, "Пульс", 23.0, "bold")
+    Desktop.button(18.0, 20.0, 38.0, 38.0, "waveform", "Пульс", "home", 0, "logo")
+    Desktop.label(66.0, 24.0, 90.0, "Пульс", 23.0, "bold")
+    if !Desktop.docked() {
+        Desktop.button(160.0, 20.0, 34.0, 38.0, "xmark", "Закрыть меню", "drawer", 0, "icon")
+    }
     let step = menu_step(Desktop.height())
-    let y = if Desktop.height() >= 760.0 { 105.0 } else { 92.0 }
+    let y = if Desktop.height() >= 760.0 { 77.0 } else { 64.0 }
     y = option(y, step, "house.fill", "Главная", "home", !s.web && s.page == 0)
     y = option(y, step, "magnifyingglass", "Поиск", "focus", !s.web && s.page == 1)
     y = option(y, step, "flame", "Популярное", "popular", !s.web && s.page == 9)
@@ -38,17 +41,31 @@ fn sidebar(s: State) needs { Desktop } {
     if y > heading + 22.0 {
         Desktop.label(26.0, heading, 154.0, "БИБЛИОТЕКА", 11.0, "cap")
     }
-    let bottom = Desktop.height() - 132.0
+    let foot = Desktop.nav_height() - 46.0
+    let bottom = if foot > y + 6.0 { foot } else { y + 6.0 }
     if s.web {
         nav(bottom, "arrow.uturn.left", "Вернуться", "hideSite", true)
     } else {
         nav(bottom, "gearshape", "Настройки", "preferences", false)
     }
-    Desktop.finish(0.0)
+    Desktop.finish(bottom + 46.0)
 }
 
 fn transport(w: f64) needs { Desktop } {
     Desktop.begin("player")
+    if Desktop.stacked() {
+        let c = if w < 374.0 { 187.0 } else { w / 2.0 }
+        let offset = if w < 410.0 { 37.0 } else { 44.0 }
+        Desktop.button(6.0, 73.0, 32.0, 32.0, "speaker.wave.2.fill", "Включить или выключить звук", "mute", 0, "icon")
+        Desktop.button(c - 2.0 * offset - 17.0, 72.0, 34.0, 34.0, "repeat.1", "Повторять трек", "repeat", 0, "icon")
+        Desktop.button(c - offset - 17.0, 72.0, 34.0, 34.0, "backward.fill", "Предыдущий трек  ⌘←", "previous", 0, "icon")
+        Desktop.button(c - 20.0, 69.0, 40.0, 40.0, "play.fill", "Воспроизведение  Пробел", "toggle", 0, "play")
+        Desktop.button(c + offset - 17.0, 72.0, 34.0, 34.0, "forward.fill", "Следующий трек  ⌘→", "next", 0, "icon")
+        Desktop.button(c + 2.0 * offset - 17.0, 72.0, 34.0, 34.0, "shuffle", "Перемешать", "shuffle", 0, "icon")
+        Desktop.button(w - 39.0, 73.0, 32.0, 32.0, "pip", "Мини-плеер  ⌘⇧M", "mini", 0, "icon")
+        Desktop.finish(0.0)
+        return
+    }
     let center = w / 2.0
     Desktop.button(center - 134.0, 12.0, 36.0, 36.0, "repeat.1", "Повторять трек", "repeat", 0, "icon")
     Desktop.button(center + 98.0, 12.0, 36.0, 36.0, "shuffle", "Перемешать", "shuffle", 0, "icon")

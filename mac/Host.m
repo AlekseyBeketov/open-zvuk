@@ -4,7 +4,7 @@ Pulse *app;
 
 @implementation Pulse
 - (void)emit:(NSString *)command index:(NSUInteger)index {
-    if ([command isEqual:@"draw"] && [self.events.lastObject.firstObject isEqual:command]) return;
+    if (([command isEqual:@"draw"] || [command isEqual:@"layout"]) && [self.events.lastObject.firstObject isEqual:command]) return;
     [self.events addObject:@[command, @(index)]];
     if (self.events.count == 1) {
         [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
@@ -12,7 +12,21 @@ Pulse *app;
     }
 }
 
+- (void)showDrawer:(BOOL)open {
+    BOOL docked = self.menuButton.hidden;
+    BOOL visible = !docked && open;
+    self.dismissButton.hidden = !visible;
+    self.rail.hidden = !(visible || docked);
+    self.menuButton.accessibilityValue = visible ? @"Открыто" : @"Закрыто";
+    if (visible) [self.window makeFirstResponder:nil];
+}
+
 - (void)clicked:(ActionButton *)sender {
+    if ([sender.command isEqual:@"drawer"]) {
+        [self showDrawer:self.dismissButton.hidden];
+        return;
+    }
+    if ([sender isDescendantOf:self.sidebar]) [self showDrawer:NO];
     if (sender == self.account && self.signedIn && !self.challengeView) { [self accountMenu]; return; }
     if ([sender.command isEqual:@"reveal"] || [sender.command isEqual:@"playerMenu"]) {
         [self showTrackMenu:sender hover:NO];
@@ -82,6 +96,22 @@ Pulse *app;
     [self emit:@"flowPopularity" index:lround(1000 * slider.doubleValue)];
 }
 
+- (void)toggleThird:(id)sender {
+    if (self.window.styleMask & NSWindowStyleMaskFullScreen || self.window.attachedSheet) return;
+    if (self.mini.visible) [self toggleMini];
+    NSRect screen = self.window.screen.visibleFrame;
+    NSRect frame = self.window.frame;
+    if (NSEqualRects(frame,self.thirdFrame) && NSIntersectsRect(screen,self.previousFrame)) {
+        [self.window setFrame:self.previousFrame display:YES];
+        self.thirdFrame = NSZeroRect;
+    } else {
+        self.previousFrame = frame;
+        CGFloat width = MAX(self.window.minSize.width,round(NSWidth(screen)/3));
+        [self.window setFrame:NSMakeRect(NSMaxX(screen)-width,NSMinY(screen),width,NSHeight(screen)) display:YES];
+        self.thirdFrame = self.window.frame;
+    }
+}
+
 - (void)setupMenu {
     NSMenu *bar = [NSMenu new];
     NSMenu *main = [NSMenu new];
@@ -102,6 +132,9 @@ Pulse *app;
     [bar addItemWithTitle:@"Окно" action:nil keyEquivalent:@""].submenu = window;
     [window addItemWithTitle:@"Свернуть" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [window addItemWithTitle:@"Закрыть" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSMenuItem *third = [window addItemWithTitle:@"Правая треть экрана / вернуть размер" action:@selector(toggleThird:) keyEquivalent:@"1"];
+    third.target = self;
+    third.keyEquivalentModifierMask = NSEventModifierFlagOption | NSEventModifierFlagCommand;
     NSApp.mainMenu = bar;
     NSApp.windowsMenu = window;
 }
@@ -122,14 +155,14 @@ Pulse *app;
     self.window.titleVisibility = NSWindowTitleHidden;
     self.window.titlebarAppearsTransparent = YES;
     self.window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-    self.window.minSize = NSMakeSize(890, 636);
+    self.window.minSize = NSMakeSize(320, 360);
     self.window.releasedWhenClosed = NO;
     self.window.backgroundColor = Color(0x0b1410);
     [self.window center];
     [self.window setFrameAutosaveName:@"PulseWindow"];
     self.root = Panel(nil, self.window.contentView.bounds, 0x0b1410);
     self.window.contentView = self.root;
-    self.sidebar = Panel(self.root, NSZeroRect, 0x112019);
+    self.tabs = Panel(self.root, NSZeroRect, 0x112019);
     self.header = Panel(self.root, NSZeroRect, 0x0b1410);
     self.player = Panel(self.root, NSZeroRect, 0x16291f);
     self.scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
@@ -147,8 +180,24 @@ Pulse *app;
     self.stage.layer.masksToBounds = YES;
     [self.root addSubview:self.scroll];
 
+    self.dismissButton = Button(self.root,NSZeroRect,@"",@"Закрыть меню",@"drawer",0,@"overlay");
+    self.dismissButton.restColor = self.dismissButton.overColor = [NSColor.blackColor colorWithAlphaComponent:.48];
+    self.dismissButton.layer.backgroundColor = self.dismissButton.restColor.CGColor;
+    self.dismissButton.layer.cornerRadius = 0;
+    self.dismissButton.hidden = YES;
+    self.rail = Panel(self.root,NSZeroRect,0x112019);
+    self.navigation = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    self.navigation.drawsBackground = NO;
+    self.navigation.hasVerticalScroller = YES;
+    self.navigation.scrollerStyle = NSScrollerStyleOverlay;
+    self.navigation.automaticallyAdjustsContentInsets = NO;
+    self.sidebar = Panel(nil,NSZeroRect,0x112019);
+    self.navigation.documentView = self.sidebar;
+    [self.rail addSubview:self.navigation];
+
+    self.menuButton = Button(self.header,NSZeroRect,@"line.3.horizontal",@"Меню",@"drawer",0,@"icon");
     self.backButton = Button(self.header, NSMakeRect(24, 21, 34, 34), @"chevron.left", @"Назад  ⌘[", @"back", 0, @"icon");
-    Button(self.header, NSMakeRect(60, 21, 34, 34), @"arrow.clockwise", @"Обновить  ⌘R", @"refresh", 0, @"icon");
+    self.refreshButton = Button(self.header, NSMakeRect(60, 21, 34, 34), @"arrow.clockwise", @"Обновить  ⌘R", @"refresh", 0, @"icon");
     self.search = [[NSSearchField alloc] initWithFrame:NSMakeRect(108,20,390,36)];
     self.search.placeholderString = @"Треки, исполнители, альбомы";
     self.search.toolTip = @"Поиск  ⌘F";
@@ -166,6 +215,10 @@ Pulse *app;
     [self layout];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
         if (e.window != app.window && e.window != app.mini) return e;
+        if (e.window == app.window && !app.dismissButton.hidden && (e.keyCode == 53 || e.modifierFlags & NSEventModifierFlagCommand)) {
+            [app showDrawer:NO];
+            if (e.keyCode == 53) return nil;
+        }
         NSString *key = e.charactersIgnoringModifiers.lowercaseString;
         NSString *action = nil;
         if (e.modifierFlags & NSEventModifierFlagCommand) {
@@ -202,14 +255,38 @@ Pulse *app;
 
 - (void)layout {
     CGFloat w = self.root.bounds.size.width, h = self.root.bounds.size.height;
-    self.sidebar.frame = NSMakeRect(0, 0, 208, h - 86);
-    self.header.frame = NSMakeRect(208, 0, w - 208, 76);
-    self.search.frame = NSMakeRect(108, 20, MIN(470, w - 548), 36);
-    self.notifications.frame = NSMakeRect(w - 402, 20, 36, 36);
-    self.account.frame = NSMakeRect(w - 356, 20, 116, 36);
-    self.player.frame = NSMakeRect(0, h - 86, w, 86);
-    self.scroll.frame = NSMakeRect(208, 76, w - 208, h - 162);
+    BOOL docked = w >= 890;
+    CGFloat inset = docked ? 208 : 0;
+    CGFloat header = docked ? 76 : 68;
+    CGFloat player = w < 760 ? 116 : 86;
+    CGFloat tabs = w < 640 && h >= 580 ? 54 : 0;
+    CGFloat bottom = h - player - tabs;
+
+    self.header.frame = NSMakeRect(inset,0,w-inset,header);
+    self.menuButton.hidden = docked;
+    self.menuButton.frame = NSMakeRect(7,28,34,34);
+    self.backButton.frame = docked ? NSMakeRect(24,21,34,34) : NSMakeRect(41,28,32,34);
+    self.refreshButton.frame = docked ? NSMakeRect(60,21,34,34) : NSMakeRect(73,28,32,34);
+    self.search.placeholderString = w < 530 ? @"Поиск" : @"Треки, исполнители, альбомы";
+    self.search.frame = docked ? NSMakeRect(108,20,MIN(470,w-548),36) : NSMakeRect(110,27,MIN(470,w-198),36);
+    self.notifications.frame = docked ? NSMakeRect(w-402,20,36,36) : NSMakeRect(w-83,27,36,36);
+    self.account.frame = docked ? NSMakeRect(w-356,20,116,36) : NSMakeRect(w-45,27,36,36);
+    self.account.title = docked ? (self.signedIn ? @"  Профиль" : @"  Войти") : @"";
+    self.account.imagePosition = docked ? NSImageLeft : NSImageOnly;
+
+    self.player.frame = NSMakeRect(0,bottom,w,player);
+    self.tabs.frame = NSMakeRect(0,h-tabs,w,tabs);
+    self.tabs.hidden = !tabs;
+    self.scroll.frame = NSMakeRect(inset,header,w-inset,bottom-header);
     self.stage.frame = self.scroll.frame;
+    self.dismissButton.frame = self.root.bounds;
+    self.rail.frame = NSMakeRect(0,0,208,docked ? bottom : h);
+    self.navigation.frame = NSMakeRect(0,28,208,NSHeight(self.rail.bounds)-28);
+    [self showDrawer:!self.dismissButton.hidden];
+    if (self.toast) {
+        CGFloat width = MIN(530,w-48);
+        self.toast.frame = NSMakeRect((w-width)/2,bottom-48,width,35);
+    }
 }
 
 - (void)windowDidResize:(NSNotification *)note {
@@ -299,6 +376,9 @@ uint64_t pulse_event(void *dest, size_t capacity) {
 uint64_t pulse_argument(void) { return app.argument; }
 double pulse_width(void) { return app.root.bounds.size.width; }
 double pulse_content_width(void) { return NSWidth(app.scroll.bounds); }
+double pulse_nav_height(void) { return NSHeight(app.navigation.bounds); }
+bool pulse_docked(void) { return app.menuButton.hidden; }
+bool pulse_stacked(void) { return NSHeight(app.player.bounds) > 86; }
 double pulse_height(void) { return app.root.bounds.size.height; }
 uint64_t pulse_status(void) { return app.audio != nil; }
 uint64_t pulse_total(void) { return app.favoritesTotal; }

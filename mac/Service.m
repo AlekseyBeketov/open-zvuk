@@ -96,7 +96,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 - (void)notify:(NSString *)message {
     [self.toast removeFromSuperview];
     CGFloat width = MIN(530, NSWidth(self.root.bounds) - 48);
-    NSTextField *toast = Label(self.root, NSMakeRect((NSWidth(self.root.bounds)-width)/2,NSHeight(self.root.bounds)-139,width,35),
+    NSTextField *toast = Label(self.root, NSMakeRect((NSWidth(self.root.bounds)-width)/2,NSMinY(self.player.frame)-48,width,35),
         message, 14, @"title");
     toast.alignment = NSTextAlignmentCenter;
     toast.wantsLayer = YES;
@@ -465,7 +465,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         BOOL wasSignedIn = self.signedIn;
         if ([self.route[@"page"] integerValue] != 3 && [data[@"login"] isKindOfClass:NSNumber.class]) {
             self.signedIn = ![data[@"login"] boolValue];
-            self.account.title = self.signedIn ? @"  Профиль" : @"  Войти";
+            self.account.title = self.menuButton.hidden ? (self.signedIn ? @"  Профиль" : @"  Войти") : @"";
+            self.account.imagePosition = self.menuButton.hidden ? NSImageLeft : NSImageOnly;
             self.account.toolTip = self.account.accessibilityLabel = self.signedIn ? @"Профиль" : @"Войти";
             if (wasSignedIn != self.signedIn) {
                 PulseLog(self.signedIn ? LoginConfirmed : LoginRequired, 0);
