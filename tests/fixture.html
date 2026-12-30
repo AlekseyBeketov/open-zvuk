@@ -58,6 +58,11 @@ if (location.pathname === "/favorites") {
     });
 }
 if (location.pathname === "/") {
+    const current = document.querySelector('[data-entity-id="10"]');
+    current.insertAdjacentHTML("beforeend", '<button class="LikeButton" aria-pressed="false"></button>');
+    const heart = current.querySelector(".LikeButton");
+    heart.onclick = () => heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") !== "true"));
+    document.querySelector('[data-entity-id="11"] button').onclick = () => document.body.dataset.random = "11";
     const settings = document.createElement("button");
     settings.textContent = "Настроить";
     document.body.append(settings);

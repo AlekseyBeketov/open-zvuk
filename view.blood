@@ -50,6 +50,8 @@ fn sidebar(s: State) needs { Desktop } {
 fn transport(w: f64) needs { Desktop } {
     Desktop.begin("player")
     let center = w / 2.0
+    Desktop.button(center - 134.0, 12.0, 36.0, 36.0, "repeat.1", "Повторять трек", "repeat", 0, "icon")
+    Desktop.button(center + 98.0, 12.0, 36.0, 36.0, "shuffle", "Перемешать", "shuffle", 0, "icon")
     Desktop.button(center - 88.0, 10.0, 40.0, 40.0, "backward.fill", "Предыдущий трек  ⌘←", "previous", 0, "icon")
     Desktop.button(center - 22.0, 8.0, 44.0, 44.0, "play.fill", "Воспроизведение  Пробел", "toggle", 0, "play")
     Desktop.button(center + 48.0, 10.0, 40.0, 40.0, "forward.fill", "Следующий трек  ⌘→", "next", 0, "icon")

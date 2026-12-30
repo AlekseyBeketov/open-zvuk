@@ -110,6 +110,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     }
     else if action == "play" || action == "flow" || action == "toggle" ||
             action == "next" || action == "previous" || action == "seek" ||
+            action == "shuffle" || action == "repeat" || action == "playerLike" ||
             action == "volume" || action == "mute" {
         Desktop.play(action, index)
         return

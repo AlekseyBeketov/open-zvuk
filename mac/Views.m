@@ -284,8 +284,23 @@ static NSString *Clock(double time) {
     self.volume.enabled = self.mute.enabled = state != nil;
     self.volume.doubleValue = state ? [state[@"volume"] doubleValue] : .75;
     for (ActionButton *button in self.player.subviews) {
-        if ([button isKindOfClass:ActionButton.class] && ( [button.command isEqual:@"previous"] || [button.command isEqual:@"next"])) {
-            button.enabled = self.audio != nil;
+        if (![button isKindOfClass:ActionButton.class]) continue;
+        NSString *command = button.command;
+        if ([@[@"next",@"previous",@"playerMenu"] containsObject:command]) button.enabled = state != nil;
+        if ([command isEqual:@"repeat"] || [command isEqual:@"shuffle"]) {
+            BOOL active = [state[command] boolValue];
+            button.enabled = state != nil;
+            button.contentTintColor = active ? Color(0x87f4ad) : Color(0xd0e7dc);
+            button.accessibilityValue = active ? @"Включено" : @"Выключено";
+            button.restColor = active ? Color(0x255039) : NSColor.clearColor;
+            if (button != hover) button.layer.backgroundColor = button.restColor.CGColor;
+        }
+        if ([command isEqual:@"playerLike"]) {
+            BOOL on = [state[@"like"] integerValue] == 2;
+            button.enabled = [state[@"like"] integerValue] > 0;
+            button.contentTintColor = on ? Color(0x87f4ad) : NSColor.whiteColor;
+            button.image = Symbol(on ? @"heart.fill" : @"heart",16);
+            button.toolTip = button.accessibilityLabel = on ? @"Убрать из любимого" : @"В любимое";
         }
     }
 }
@@ -306,9 +321,10 @@ static void Player(void) {
     CGFloat span = MIN(390, width - 580);
     CGFloat x = (width - span) / 2;
     app.cover = Art(app.player, NSMakeRect(24,16,54,54), 9);
-    app.trackTitle = Label(app.player, NSMakeRect(92,23,x-114,21), @"", 15, @"title");
-    app.artist = Label(app.player, NSMakeRect(92,46,x-114,20), @"", 13, @"muted");
-    Button(app.player, NSMakeRect(18,12,x-32,62), @"", @"Мини-плеер", @"mini", 0, @"overlay");
+    app.trackTitle = Label(app.player, NSMakeRect(92,23,x-170,21), @"", 15, @"title");
+    app.artist = Label(app.player, NSMakeRect(92,46,x-170,20), @"", 13, @"muted");
+    Button(app.player, NSMakeRect(18,12,x-94,62), @"", @"Мини-плеер", @"mini", 0, @"overlay");
+    Button(app.player, NSMakeRect(x-76,26,32,34), @"heart", @"В любимое", @"playerLike", 0, @"icon");
     app.elapsed = Label(app.player, NSMakeRect(x,57,46,19), @"", 12, @"muted");
     app.length = Label(app.player, NSMakeRect(x+span-46,57,46,19), @"", 12, @"muted");
     app.length.alignment = NSTextAlignmentRight;

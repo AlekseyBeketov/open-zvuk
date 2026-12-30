@@ -69,6 +69,7 @@
             if (state === 2) retained.delete(key);
             pendingLikes.delete(key);
             post({type:"heart", path:key, like:state});
+            reportModes();
             catalogue();
             return true;
         };
@@ -291,7 +292,56 @@
         document.dispatchEvent(new CustomEvent("pulse:equalize", {detail:JSON.stringify({...settings,id})}));
     });
 
-    let chosenPath = "";
+    let chosenPath = "", shuffle = false, localShuffle = false, repeat = false;
+    const playerRoot = () => document.querySelector('[class*="styles_playerContainer"],[class*="MiniPlayerMobile_root"],[class*="PlayerBar_root"]');
+    function currentTrack() {
+        const player = playerRoot();
+        const link = player?.querySelector('a[href^="/track/"]');
+        const title = clean(navigator.mediaSession?.metadata?.title);
+        let path = link && /^\/track\/\d+\/?$/.test(link.pathname) ? link.pathname : "";
+        if (!path && chosenPath && (!title || lastEntries.get(chosenPath)?.title === title)) path = chosenPath;
+        if (!path && title) {
+            const matches = [...lastEntries.values()].filter(item => item.kind === 1 && item.title === title);
+            if (matches.length === 1) path = matches[0].path;
+        }
+        const row = targets.get(path);
+        const like = likeState(likeButton(player)) || likeState(likeButton(row));
+        return {path, like, title: title || lastEntries.get(path)?.title || "", node: row || player};
+    }
+    function reportModes() {
+        const {path, like} = currentTrack();
+        post({type:"modes", shuffle, repeat, path, like});
+    }
+    const control = (command,value) => !document.dispatchEvent(new CustomEvent("pulse:control", {
+        cancelable: true, detail: command + ":" + value
+    }));
+    function otherTracks() {
+        const current = currentTrack().path;
+        return [...targets].filter(([key, node]) => key.startsWith("/track/") && key !== current &&
+            node.isConnected && node.querySelector(playButton)).map(([path]) => path);
+    }
+    function randomTrack() {
+        const candidates = otherTracks();
+        return candidates.length > 0 && selectItem(candidates[Math.floor(Math.random()*candidates.length)]);
+    }
+    function changeShuffle() {
+        const root = playerRoot();
+        const controls = root ? all(root, '[class*="styles_controls"] > button') : [];
+        const button = root && (all(root, "button").find(b =>
+            /shuffle|перемеш|случайн/i.test([b.className,b.title,b.getAttribute("aria-label")].join(" "))) ||
+            (controls.length === 5 && controls[4]));
+        if (!localShuffle && button) {
+            if (!click(button)) return false;
+            const pressed = button.getAttribute("aria-pressed");
+            shuffle = pressed === null ? !shuffle : pressed === "true";
+        } else {
+            if (!shuffle && !otherTracks().length) return false;
+            localShuffle = shuffle = !shuffle;
+        }
+        reportModes();
+        return true;
+    }
+    document.addEventListener("pulse:ended", () => { if (localShuffle) randomTrack(); });
     document.addEventListener("pulse:state", event => {
         if (typeof event.detail !== "string" || event.detail.length > 256) return;
         let state;
@@ -299,8 +349,9 @@
         if (!state || typeof state.playing !== "boolean" ||
             ![state.time, state.duration, state.volume].every(Number.isFinite)) return;
         const meta = navigator.mediaSession?.metadata;
-        post({type: "player", started: state.started === true, playing: state.playing, time: state.time,
-            duration: state.duration, volume: state.volume, title: clean(meta?.title),
+        const current = currentTrack();
+        post({type: "player", path:current.path, like:current.like, shuffle, repeat, started: state.started === true, playing: state.playing, time: state.time,
+            duration: state.duration, volume: state.volume, title: current.title,
             artist: clean(meta?.artist), image: meta?.artwork?.[0]?.src || ""});
     });
     document.addEventListener("pulse:blocked", () => post({type: "show"}));
@@ -318,6 +369,7 @@
             buttons.find(e => /(?:player|control|playback)/i.test(e.className) && names.test(e.className));
         if (button) return click(button);
         const desktop = all(document, '[class*="styles_playerContainer"] [class*="styles_controls"] > button');
+        if (desktop.length === 5) return click(desktop[direction === "next" ? 3 : 1]);
         if (desktop.length === 3) return click(desktop[direction === "next" ? 2 : 0]);
         const skips = all(document, '[class*="MiniPlayerMobile_skipButtons"] button');
         if (skips.length === 2) return click(skips[direction === "next" ? 1 : 0]);
@@ -332,9 +384,11 @@
 
     function selectItem(key) {
         const node = targets.get(key);
-        if (node?.isConnected && click(node.querySelector(playButton))) {
+        if (node?.isConnected && node.querySelector(playButton)) {
+            const old = chosenPath;
             chosenPath = key;
-            return true;
+            if (click(node.querySelector(playButton))) return true;
+            chosenPath = old;
         }
         if (location.pathname !== key) return false;
         return click(all(document, "button").find(b => /^(слушать|включить|играть)$/i.test(clean(b.innerText))) ||
@@ -385,15 +439,25 @@
                     all(document, '[class*="RecentListening_card"]').find(card => lines(card)[0] === "Мой поток")?.querySelector(playButton) ||
                     all(document, "button").find(b => clean(b.innerText) === "Запустить поток"));
             case "play": return selectItem(key);
+            case "playerLike": {
+                const current = currentTrack();
+                if (current.path !== key || !current.like) return false;
+                const host = likeButton(playerRoot()) ? playerRoot() : current.node;
+                return changeHeart(key, current.like === 2 ? 1 : 2, host);
+            }
+            case "shuffle": return changeShuffle();
+            case "repeat":
+                if (!control(command,0)) return false;
+                repeat = !repeat;
+                reportModes();
+                return true;
             case "previous":
-            case "next": return step(command);
+            case "next": return command === "next" && localShuffle ? randomTrack() : step(command);
             case "toggle":
             case "seek":
             case "mute":
             case "volume":
-                return !document.dispatchEvent(new CustomEvent("pulse:control", {
-                    cancelable: true, detail: command + ":" + value
-                }));
+                return control(command,value);
             default: return false;
         }
     };

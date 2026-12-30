@@ -73,11 +73,30 @@ static void startTests(void) {
         }
         [app.preferences close];
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
+        [app emit:@"repeat" index:0];
+        [app emit:@"shuffle" index:0];
+        [app emit:@"playerLike" index:0];
+    });
+    step(0.7, ^{
+        check([app.playback[@"repeat"] boolValue] && [app.playback[@"shuffle"] boolValue], @"repeat and shuffle states");
+        check([app.entries[0][@"like"] isEqual:@2] && [app.playback[@"like"] isEqual:@2], @"player heart updates the row");
+        [app.audio evaluateJavaScript:@"audio.loop" completionHandler:^(id n, NSError *e) {
+            check([n isEqual:@YES], @"repeat loops this element only");
+        }];
+        [app emit:@"next" index:0];
+    });
+    step(0.4, ^{
+        [app.audio evaluateJavaScript:@"document.body.dataset.random" completionHandler:^(id n, NSError *e) {
+            check([n isEqual:@"11"], @"shuffle picks another track");
+        }];
+        [app emit:@"shuffle" index:0];
+        [app emit:@"repeat" index:0];
         [app emit:@"seek" index:5000];
         [app emit:@"volume" index:3000];
         [app emit:@"toggle" index:0];
     });
     step(0.8, ^{
+        check(![app.playback[@"repeat"] boolValue] && ![app.playback[@"shuffle"] boolValue], @"disable playback modes");
         check(fabs([app.playback[@"time"] doubleValue] - 6) < .3, @"seek");
         check(fabs([app.playback[@"volume"] doubleValue]-.3)<.001, @"volume");
         check(![app.playback[@"playing"] boolValue], @"pause");
@@ -105,7 +124,7 @@ static void startTests(void) {
         [app emit:@"mini" index:0];
     });
     step(0.8, ^{
-        check(app.mini.visible && [app.miniTitle.stringValue isEqual:@"Fixture one"], @"mini player");
+        check(app.mini.visible && [app.miniTitle.stringValue isEqual:@"Fixture two"], @"mini player follows shuffled track");
         [app emit:@"mini" index:0];
         [app emit:@"toggle" index:0];
     });

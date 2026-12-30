@@ -2,7 +2,7 @@
 // events never bubble to document. Observe standard media events only.
 (() => {
     if (location.origin !== "https://zvuk.com") return;
-    let active;
+    let active, repeatOne = false;
     const configure = attachEqualizer();
     document.addEventListener("pulse:equalize", async event => {
         if (typeof event.detail !== "string" || event.detail.length > 256) return;
@@ -18,7 +18,10 @@
     function report(event) {
         const media = event.target;
         if (!(media instanceof HTMLAudioElement)) return;
-        if (event.type === "playing") active = media;
+        if (event.type === "playing") {
+            active = media;
+            if (repeatOne) media.loop = true;
+        }
         if (media !== active) return;
         const now = performance.now();
         if (event.type === "timeupdate" && now - lastUpdate < 500) return;
@@ -29,6 +32,7 @@
             volume: media.muted ? 0 : media.volume
         });
         document.dispatchEvent(new CustomEvent("pulse:state", {detail}));
+        if (event.type === "ended" && !repeatOne) document.dispatchEvent(new Event("pulse:ended"));
     }
 
     const play = HTMLMediaElement.prototype.play;
@@ -58,6 +62,10 @@
             case "seek":
                 if (!Number.isFinite(active.duration)) return;
                 active.currentTime = active.duration * value;
+                break;
+            case "repeat":
+                repeatOne = !repeatOne;
+                active.loop = repeatOne;
                 break;
             case "mute": active.muted = !active.muted; break;
             case "volume": active.muted = false; active.volume = value; break;

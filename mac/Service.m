@@ -270,6 +270,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
                     return;
                 }
                 if ([command isEqual:@"later"]) { self.paging = NO; self.more = NO; return; }
+                if ([@[@"shuffle",@"repeat",@"playerLike"] containsObject:command]) {
+                    [self notify:@"Действие недоступно для текущей записи"];
+                    return;
+                }
                 if ([command isEqual:@"like"]) [self notify:@"Звук пока не позволяет изменить отметку этой записи"];
                 else [self serviceError:@"Команда пока недоступна в Звуке"];
             }
@@ -297,7 +301,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 
 - (void)play:(NSString *)command index:(NSUInteger)index {
     if (![command isEqual:@"play"] && ![command isEqual:@"flow"]) {
-        if (self.audio) [self send:command to:self.audio key:nil value:MIN(1.0, index / 10000.0)];
+        if (self.audio) [self send:command to:self.audio key:[command isEqual:@"playerLike"] ? self.playback[@"path"] : nil value:MIN(1.0, index / 10000.0)];
         return;
     }
     NSDictionary *item = nil;
@@ -347,6 +351,16 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"modes"] && view == self.audio && self.playback) {
+        NSMutableDictionary *state = self.playback.mutableCopy;
+        state[@"shuffle"] = @([data[@"shuffle"] isEqual:@YES]);
+        state[@"repeat"] = @([data[@"repeat"] isEqual:@YES]);
+        if ([String(data[@"path"]) isEqual:state[@"path"]])
+            state[@"like"] = [data[@"like"] isEqual:@2] ? @2 : [data[@"like"] isEqual:@1] ? @1 : @0;
+        self.playback = state;
+        [self updateTransport];
+        return;
+    }
     if ([type isEqual:@"likeRejected"]) {
         [self notify:@"Звук не подтвердил изменение «Любимого»"];
         return;
@@ -518,7 +532,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             PulseLog(PlaybackStarted, 0);
             if (self.selected[@"path"]) [self remember:self.selected];
         }
-        self.playback = @{@"title":String(data[@"title"]), @"artist":String(data[@"artist"]), @"image":String(data[@"image"]),
+        NSString *current = String(data[@"path"]);
+        if ([current rangeOfString:@"^/(track|release|playlist)/[0-9]+/?$" options:NSRegularExpressionSearch].location == NSNotFound) current = @"";
+        self.playback = @{@"path":current, @"shuffle":@([data[@"shuffle"] isEqual:@YES]), @"repeat":@([data[@"repeat"] isEqual:@YES]),
+            @"like":[data[@"like"] isEqual:@2] ? @2 : [data[@"like"] isEqual:@1] ? @1 : @0, @"title":String(data[@"title"]), @"artist":String(data[@"artist"]), @"image":String(data[@"image"]),
             @"time":data[@"time"], @"duration":data[@"duration"], @"volume":data[@"volume"], @"playing":data[@"playing"]};
         [self updateTransport];
     } else if ([type isEqual:@"show"]) [self serviceError:@"Плеер не смог продолжить воспроизведение"];
