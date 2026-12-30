@@ -156,12 +156,16 @@ void pulse_quick_flow(double x, double y, double size) {
                 backing:NSBackingStoreBuffered defer:NO];
             self.flowPanel.title = @"Мой поток";
             self.flowPanel.releasedWhenClosed = NO;
-            NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+            Canvas *container = Panel(nil,frame,0x0b1410);
+            NSRect viewport = NSMakeRect(0,0,NSWidth(frame),NSHeight(frame)-76);
+            NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:viewport];
             scroll.hasVerticalScroller = YES;
             scroll.scrollerStyle = NSScrollerStyleOverlay;
             scroll.backgroundColor = Color(0x0b1410);
-            scroll.documentView = Panel(nil,frame,0x0b1410);
-            self.flowPanel.contentView = scroll;
+            scroll.documentView = Panel(nil,viewport,0x0b1410);
+            [container addSubview:scroll];
+            Panel(container,NSMakeRect(0,NSHeight(viewport),NSWidth(frame),76),0x12251c);
+            self.flowPanel.contentView = container;
             [self.window beginSheet:self.flowPanel completionHandler:nil];
         }
         self.flowError = nil;
@@ -175,7 +179,6 @@ void pulse_quick_flow(double x, double y, double size) {
         if (self.pendingFlow && ![command isEqual:@"flowLoad"]) return;
         self.pendingFlow = YES;
         if (self.loading) return;
-        self.pendingFlow = NO;
         [self send:@"settings" to:self.catalogue key:nil value:0];
         return;
     }
@@ -190,7 +193,9 @@ void pulse_quick_flow(double x, double y, double size) {
 
 - (void)renderFlow {
     if (!self.flowPanel) return;
-    NSScrollView *scroll = (NSScrollView *)self.flowPanel.contentView;
+    NSScrollView *scroll = self.flowPanel.contentView.subviews.firstObject;
+    NSView *footer = self.flowPanel.contentView.subviews.lastObject;
+    footer.subviews = @[];
     NSView *body = scroll.documentView;
     body.subviews = @[];
     CGFloat width = NSWidth(scroll.bounds) - 64;
@@ -216,9 +221,9 @@ void pulse_quick_flow(double x, double y, double size) {
         y = Options(body,state[@"options"], YES, y, width);
     }
     BOOL modal = [state[@"modal"] boolValue];
-    Button(body, NSMakeRect(32,y+4,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
-    Button(body, NSMakeRect(208,y+4,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
+    Button(footer, NSMakeRect(32,16,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
+    Button(footer, NSMakeRect(208,16,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
         modal ? @"flowApply" : @"flow", 0, @"primary").enabled = !self.flowError;
-    body.frame = NSMakeRect(0,0,width+64,MAX(y+73,NSHeight(scroll.bounds)));
+    body.frame = NSMakeRect(0,0,width+64,MAX(y,NSHeight(scroll.bounds)));
 }
 @end

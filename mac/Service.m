@@ -492,6 +492,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             [self send:@"library" to:view key:nil value:section];
             return;
         }
+        BOOL didLoad = self.loading;
         self.loading = NO;
         self.errorText = nil;
         self.entries = self.catalogueItems = items;
@@ -502,7 +503,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         if ([path isEqual:@"/"] && !self.signedIn && items.count) {
             [NSUserDefaults.standardUserDefaults setObject:items forKey:@"home"];
         }
-        if (self.pendingFlow && [self.route[@"page"] integerValue] == 0 && !self.flowSettings) {
+        if (didLoad && self.pendingFlow && [self.route[@"page"] integerValue] == 0 && !self.flowSettings) {
             [self flowAction:@"flowLoad" index:0];
         }
         if (self.pendingSite && self.presented == view) {

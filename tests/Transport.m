@@ -217,6 +217,12 @@ static void startTests(void) {
     });
     step(1.0, ^{
         check(!app.flowPanel && [app.route[@"page"] isEqual:@0], @"quick flow on home");
+        [app emit:@"flowMood" index:300 * 1001 + 400];
+        [app emit:@"flowPopularity" index:200];
+    });
+    step(1.0, ^{
+        check(!app.flowPanel && fabs([app.flowSettings[@"x"] doubleValue]-.3)<.03 &&
+            fabs([app.flowSettings[@"popularity"] doubleValue]-.2)<.01, @"quick flow edits without modal");
         [app emit:@"flowOpen" index:0];
     });
     step(1.7, ^{
@@ -231,6 +237,9 @@ static void startTests(void) {
     });
     step(0.8, ^{
         check([app.flowSettings[@"modal"] boolValue], @"open genre and language choices");
+        NSView *footer = app.flowPanel.contentView.subviews.lastObject;
+        check(footer.subviews.count == 2 && NSContainsRect(app.flowPanel.contentView.bounds, footer.frame),
+            @"apply and reset stay visible while scrolling");
         [app emit:@"flowChoice" index:1];
     });
     step(0.8, ^{
