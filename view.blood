@@ -56,13 +56,13 @@ fn transport(w: f64) needs { Desktop } {
     if Desktop.stacked() {
         let c = if w < 374.0 { (w + 24.0) / 2.0 } else { w / 2.0 }
         let offset = if w < 374.0 { 32.0 } else if w < 410.0 { 37.0 } else { 42.0 }
-        Desktop.button(6.0, 44.0, 30.0, 30.0, "speaker.wave.2.fill", "Включить или выключить звук", "mute", 0, "icon")
-        Desktop.button(c - 2.0 * offset - 15.0, 44.0, 30.0, 30.0, "repeat.1", "Повторять трек", "repeat", 0, "icon")
-        Desktop.button(c - offset - 15.0, 44.0, 30.0, 30.0, "backward.fill", "Предыдущий трек  ⌘←", "previous", 0, "icon")
-        Desktop.button(c - 17.0, 42.0, 34.0, 34.0, "play.fill", "Воспроизведение  Пробел", "toggle", 0, "play")
-        Desktop.button(c + offset - 15.0, 44.0, 30.0, 30.0, "forward.fill", "Следующий трек  ⌘→", "next", 0, "icon")
-        Desktop.button(c + 2.0 * offset - 15.0, 44.0, 30.0, 30.0, "shuffle", "Перемешать", "shuffle", 0, "icon")
-        Desktop.button(w - 36.0, 44.0, 30.0, 30.0, "pip", "Мини-плеер  ⌘⇧M", "mini", 0, "icon")
+        Desktop.button(6.0, 64.0, 30.0, 30.0, "speaker.wave.2.fill", "Включить или выключить звук", "mute", 0, "icon")
+        Desktop.button(c - 2.0 * offset - 15.0, 64.0, 30.0, 30.0, "repeat.1", "Повторять трек", "repeat", 0, "icon")
+        Desktop.button(c - offset - 15.0, 64.0, 30.0, 30.0, "backward.fill", "Предыдущий трек  ⌘←", "previous", 0, "icon")
+        Desktop.button(c - 17.0, 62.0, 34.0, 34.0, "play.fill", "Воспроизведение  Пробел", "toggle", 0, "play")
+        Desktop.button(c + offset - 15.0, 64.0, 30.0, 30.0, "forward.fill", "Следующий трек  ⌘→", "next", 0, "icon")
+        Desktop.button(c + 2.0 * offset - 15.0, 64.0, 30.0, 30.0, "shuffle", "Перемешать", "shuffle", 0, "icon")
+        Desktop.button(w - 36.0, 64.0, 30.0, 30.0, "pip", "Мини-плеер  ⌘⇧M", "mini", 0, "icon")
         Desktop.finish(0.0)
         return
     }

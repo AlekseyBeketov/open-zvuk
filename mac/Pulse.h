@@ -21,6 +21,7 @@
 @property(strong) Canvas *root, *sidebar, *player, *document, *header, *surface, *stage;
 @property(strong) NSScrollView *scroll, *navigation;
 @property(strong) Canvas *rail, *tabs;
+@property(strong) Canvas *headerDivider, *playerDivider, *tabsDivider;
 @property(strong) ActionButton *menuButton, *dismissButton, *refreshButton;
 @property NSRect previousFrame, thirdFrame;
 - (void)showDrawer:(BOOL)open;
@@ -96,6 +97,7 @@
 
 @interface Pulse (Views)
 - (void)updateTransport;
+- (void)updatePlaybackHighlights;
 - (void)updateTabs;
 @end
 

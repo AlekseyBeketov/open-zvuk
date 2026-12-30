@@ -17,7 +17,14 @@ static void runNext(void) {
 static void step(double delay, dispatch_block_t action) {
     [steps addObject:^{ after(delay, ^{ action(); runNext(); }); }];
 }
+static NSData *snapshot(NSView *view) {
+    NSBitmapImageRep *bitmap = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
+    return [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+}
 static void startTests(void) {
+    __block NSView *waveToMeasure;
+    __block NSData *firstFrame;
     steps = [NSMutableArray new];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eqBands"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"eqEnabled"];
@@ -28,8 +35,18 @@ static void startTests(void) {
     });
     step(.3, ^{
         check(!app.menuButton.hidden && app.rail.hidden && !app.tabs.hidden, @"compact menu and bottom tabs");
+        for (ActionButton *tab in app.tabs.subviews)
+            check(tab.imagePosition == NSImageAbove && tab.title.length && tab.accessibilityLabel.length &&
+                NSEqualSizes(tab.image.size, NSMakeSize(22,22)) && fabs(tab.font.pointSize-11)<.1 &&
+                fabs(NSMidY(tab.frame) - NSMidY(app.tabs.bounds)) < .1, @"centered tab has uniform glyph and caption");
+        check(NSMinY(app.progress.frame) - NSMaxY(app.volume.frame) >= 16 &&
+            NSHeight(app.player.bounds) - NSMaxY(app.progress.frame) >= 7, @"progress and navigation have vertical breathing room");
+        check(app.backButton.hidden && CGColorEqualToColor(app.header.layer.backgroundColor,app.player.layer.backgroundColor),
+            @"native header matches player green and omits the back button");
         check(app.account.title.length == 0 && app.account.imagePosition == NSImageOnly, @"compact profile icon has no clipped text");
         check(NSWidth(app.scroll.frame) == NSWidth(app.root.bounds), @"compact catalogue uses full width");
+        check(NSHeight(app.header.frame)==80 && !app.headerDivider.hidden &&
+            !app.playerDivider.hidden && !app.tabsDivider.hidden, @"header and player visually separated");
         NSDictionary *route = [app.route copy];
         [app.menuButton performClick:nil];
         check(!app.rail.hidden && !app.dismissButton.hidden, @"drawer opens over catalogue");
@@ -110,11 +127,35 @@ static void startTests(void) {
         }]];
         check(badges.count == 1 && [app.entries[[(NSButton *)badges.firstObject tag]][@"path"] isEqual:app.playback[@"path"]], @"only actual playing track marked");
         check([[(NSButton *)badges.firstObject accessibilityLabel] isEqual:@"Сейчас играет · Пауза"], @"playing badge toggles playback");
+        for (NSView *candidate in app.document.subviews)
+            if ([candidate.identifier isEqual:@"playingBadge"] && candidate.hidden)
+                check(![[candidate.subviews valueForKey:@"identifier"] containsObject:@"playingWave"], @"inactive badge allocates no animation layer");
+        NSView *wave = nil;
+        for (NSView *child in [badges.firstObject subviews])
+            if ([child.identifier isEqual:@"playingWave"]) wave = child;
+        check(wave && !wave.hidden, @"playing badge shows four decorative bars");
+        BOOL reduce = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        check([[wave valueForKey:@"animating"] boolValue] == !reduce, @"visible bars animate unless Reduce Motion is enabled");
+        app.scroll.hidden = YES;
+        [app updatePlaybackHighlights];
+        check(![[wave valueForKey:@"animating"] boolValue], @"hidden catalogue stops bar animation");
+        app.scroll.hidden = NO;
+        [app updatePlaybackHighlights];
+        waveToMeasure = wave;
+        firstFrame = snapshot(wave);
+    });
+    step(.21, ^{
+        NSData *secondFrame = snapshot(waveToMeasure);
+        BOOL reduce = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        check(firstFrame.length && secondFrame.length && [firstFrame isEqualToData:secondFrame] == reduce,
+            @"rendered badge pixels change between frames only with motion enabled");
+        firstFrame = nil;
+        waveToMeasure = nil;
         WKWebView *audio = app.audio;
         NSDictionary *route = [app.route copy];
         [app.window setContentSize:NSMakeSize(470,943)];
         [app layout];
-        check(NSHeight(app.player.frame)==96 && NSHeight(app.tabs.frame)==46, @"third-width window has compact transport and navigation");
+        check(NSHeight(app.player.frame)==132 && NSHeight(app.tabs.frame)==58, @"third-width window has spaced transport and labeled tabs");
         check(app.audio == audio && [app.playback[@"playing"] boolValue] && [app.route isEqual:route], @"resize preserves playing session and route");
         [app.window setContentSize:NSMakeSize(1000,700)];
         [app layout];
@@ -161,6 +202,15 @@ static void startTests(void) {
         check(fabs([app.playback[@"time"] doubleValue] - 6) < .3, @"seek");
         check(fabs([app.playback[@"volume"] doubleValue]-.3)<.001, @"volume");
         check(![app.playback[@"playing"] boolValue], @"pause");
+        for (ActionButton *badge in app.document.subviews) {
+            if (![badge.identifier isEqual:@"playingBadge"] || badge.hidden) continue;
+            NSView *wave = nil;
+            for (NSView *child in badge.subviews)
+                if ([child.identifier isEqual:@"playingWave"]) wave = child;
+            check((!wave || wave.hidden) && badge.image != nil, @"paused track uses a static play button");
+            check(![[wave valueForKey:@"animating"] boolValue], @"pause stops animation");
+
+        }
         [app emit:@"next" index:0];
         [app emit:@"previous" index:0];
         [app emit:@"toggle" index:0];

@@ -11,6 +11,61 @@ NSImage *Symbol(NSString *name, CGFloat size) {
         [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium]];
 }
 
+static NSImage *ButtonSymbol(NSString *name, CGFloat size) {
+    BOOL fixedIcon = [name isEqual:@"heart"] || [name isEqual:@"heart.fill"] || [name isEqual:@"ellipsis"];
+    if (fixedIcon && size >= 16) size = 19;
+    NSImage *glyph = Symbol(name,size);
+    if (!fixedIcon) return glyph;
+    if (!glyph || glyph.size.width <= 0 || glyph.size.height <= 0) return glyph;
+    NSImage *fixed = [[NSImage alloc] initWithSize:NSMakeSize(size,size)];
+    CGFloat scale = MIN(size/glyph.size.width,size/glyph.size.height);
+    NSSize actual = NSMakeSize(glyph.size.width*scale,glyph.size.height*scale);
+    [fixed lockFocus];
+    [glyph drawInRect:NSMakeRect((size-actual.width)/2,(size-actual.height)/2,actual.width,actual.height)
+        fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+    [fixed unlockFocus];
+    fixed.template = YES;
+    return fixed;
+}
+
+// Bottom navigation uses a common icon box and a separate, fixed caption baseline.
+// This avoids NSButton's automatic image/title layout giving every symbol a different scale.
+@interface NavigationTabButton : ActionButton
+@end
+@implementation NavigationTabButton
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect bounds = self.bounds;
+    if (self.image) {
+        CGFloat icon = 22;
+        [self.image drawInRect:NSMakeRect(floor((NSWidth(bounds)-icon)/2),5,icon,icon)
+            fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    }
+    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+    paragraph.alignment = NSTextAlignmentCenter;
+    [self.title drawInRect:NSMakeRect(2,31,NSWidth(bounds)-4,16) withAttributes:@{
+        NSFontAttributeName: self.font, NSForegroundColorAttributeName: self.contentTintColor,
+        NSParagraphStyleAttributeName: paragraph}];
+}
+@end
+
+static NSImage *NavigationGlyph(NSString *name, NSColor *color) {
+    const CGFloat box = 22;
+    NSImage *glyph = Symbol(name,22);
+    if (!glyph || glyph.size.width <= 0 || glyph.size.height <= 0) return glyph;
+    CGFloat scale = MIN(box/glyph.size.width,box/glyph.size.height);
+    NSSize actual = NSMakeSize(glyph.size.width*scale,glyph.size.height*scale);
+    NSImage *result = [[NSImage alloc] initWithSize:NSMakeSize(box,box)];
+    [result lockFocus];
+    [glyph drawInRect:NSMakeRect((box-actual.width)/2,(box-actual.height)/2,actual.width,actual.height)
+        fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+    [color setFill];
+    NSRectFillUsingOperation(NSMakeRect(0,0,box,box),NSCompositingOperationSourceAtop);
+    [result unlockFocus];
+    result.template = NO;
+    return result;
+}
+
 @implementation Canvas
 - (BOOL)isFlipped { return YES; }
 @end
@@ -85,7 +140,7 @@ NSTextField *Paragraph(NSView *parent, NSRect frame, NSString *title, CGFloat si
 }
 
 ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style) {
-    ActionButton *b = [[ActionButton alloc] initWithFrame:NSIntegralRect(rect)];
+    ActionButton *b = [style isEqual:@"tab"] ? [[NavigationTabButton alloc] initWithFrame:NSIntegralRect(rect)] : [[ActionButton alloc] initWithFrame:NSIntegralRect(rect)];
     b.bordered = NO;
     b.imageScaling = NSImageScaleProportionallyDown;
     b.wantsLayer = YES;
@@ -98,7 +153,7 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
     BOOL nav = [style isEqual:@"nav"] || [style isEqual:@"active"];
     BOOL more = [style isEqual:@"more"];
     BOOL bright = [style isEqual:@"play"] || [style isEqual:@"primary"];
-    BOOL icon = [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"badge"];
+    BOOL icon = [style isEqual:@"tab"] || [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"badge"];
     BOOL overlay = [style isEqual:@"overlay"];
     b.restColor = NSColor.clearColor;
     b.currentSection = [style isEqual:@"active"];
@@ -122,7 +177,7 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
     b.contentTintColor = ink;
     b.title = @"";
     if (symbol.length) {
-        b.image = Symbol(symbol, more ? 11 : [style isEqual:@"logo"] ? 22 : [style isEqual:@"badge"] ? 13 : 16);
+        b.image = ButtonSymbol(symbol, more ? 11 : [style isEqual:@"logo"] ? 22 : [style isEqual:@"badge"] ? 13 : 16);
         b.imagePosition = icon ? NSImageOnly : more ? NSImageRight : NSImageLeft;
     }
     if (!icon && !overlay) {
@@ -272,11 +327,80 @@ static NSString *Clock(double time) {
     return [NSString stringWithFormat:@"%ld:%02ld", seconds / 60, seconds % 60];
 }
 
+// A single visibility-scoped clock draws actual bar heights (never reads audio samples).
+@interface PlaybackWave : NSView
+@property BOOL animating;
+- (void)updateAnimation;
+- (void)tick;
+@end
+
+static NSHashTable<PlaybackWave *> *visibleWaves;
+static NSTimer *waveTimer;
+static BOOL WaveCanAnimate(PlaybackWave *wave) {
+    return wave.window.visible && !app.web && !wave.isHiddenOrHasHiddenAncestor &&
+        !NSIsEmptyRect(wave.visibleRect) && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
+@implementation PlaybackWave
+- (instancetype)initWithFrame:(NSRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.identifier = @"playingWave";
+    self.wantsLayer = YES;
+    return self;
+}
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (void)drawRect:(NSRect)dirty {
+    double time = NSProcessInfo.processInfo.systemUptime;
+    CGFloat still[] = {7, 14, 11, 6};
+    [NSColor.whiteColor setFill];
+    for (NSUInteger i = 0; i < 4; i++) {
+        CGFloat height = self.animating ? 5 + 13 * (.5 + .5 * sin(time*(7.2+i*.45) + 1.65*i)) : still[i];
+        NSRect rect = NSMakeRect(1 + i*5, (NSHeight(self.bounds)-height)/2, 3, height);
+        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:1.5 yRadius:1.5] fill];
+    }
+}
+- (void)tick {
+    if (!WaveCanAnimate(self)) { [self updateAnimation]; return; }
+    [self setNeedsDisplay:YES];
+}
+- (void)updateAnimation {
+    BOOL animate = WaveCanAnimate(self);
+    if (animate == self.animating) return;
+    self.animating = animate;
+    [self setNeedsDisplay:YES];
+    if (!visibleWaves) visibleWaves = [NSHashTable weakObjectsHashTable];
+    if (animate) {
+        [visibleWaves addObject:self];
+        if (!waveTimer) {
+            waveTimer = [NSTimer timerWithTimeInterval:1.0/20 repeats:YES block:^(NSTimer *timer) {
+                for (PlaybackWave *wave in visibleWaves.allObjects) [wave tick];
+                if (!visibleWaves.count) {
+                    [timer invalidate];
+                    waveTimer = nil;
+                }
+            }];
+            [NSRunLoop.mainRunLoop addTimer:waveTimer forMode:NSRunLoopCommonModes];
+        }
+    } else {
+        [visibleWaves removeObject:self];
+        if (!visibleWaves.count) {
+            [waveTimer invalidate];
+            waveTimer = nil;
+        }
+    }
+}
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    [self updateAnimation];
+}
+@end
+
 // Keep markers attached to existing rows/cards; playback time updates do not rebuild the catalogue.
 @interface PlayingHighlight : Canvas
 @property(copy) NSString *path;
 @property NSInteger kind;
 @property(weak) ActionButton *badge;
+@property(weak) PlaybackWave *wave;
 @property(weak) NSTextField *title;
 @property BOOL active, playing;
 - (void)refresh;
@@ -292,13 +416,26 @@ static NSString *ItemPath(NSString *path) {
     NSString *current = self.kind == 1 ? state[@"path"] : app.playbackContext;
     BOOL active = state && self.path.length && [ItemPath(self.path) isEqual:ItemPath(current)];
     BOOL playing = active && [state[@"playing"] boolValue];
-    if (self.active == active && self.playing == playing) return;
+    if (self.active == active && self.playing == playing) { [self.wave updateAnimation]; return; }
     self.active = active;
     self.playing = playing;
     self.layer.backgroundColor = active ? Color(0x203b2e).CGColor : NSColor.clearColor.CGColor;
     self.title.textColor = active ? Color(0x8bf6ad) : Color(0xf5fbf7);
     self.badge.hidden = !active;
-    self.badge.image = Symbol(playing ? @"waveform" : @"play.fill", 17);
+    self.badge.image = playing ? nil : Symbol(@"play.fill", 17);
+    if (playing && !self.wave) {
+        NSRect bounds = self.badge.bounds;
+        PlaybackWave *wave = [[PlaybackWave alloc] initWithFrame:NSMakeRect((NSWidth(bounds)-19)/2,(NSHeight(bounds)-18)/2,19,18)];
+        wave.hidden = YES;
+        [self.badge addSubview:wave];
+        self.wave = wave;
+    }
+    self.wave.hidden = !playing;
+    [self.wave updateAnimation];
+    if (!active) {
+        [self.wave removeFromSuperview];
+        self.wave = nil;
+    }
     self.badge.toolTip = self.badge.accessibilityLabel = playing ? @"Сейчас играет · Пауза" : @"Продолжить воспроизведение";
 }
 @end
@@ -308,7 +445,7 @@ static NSString *ItemPath(NSString *path) {
 - (void)updateTabs {
     self.tabs.subviews = @[];
     if (self.tabs.hidden) return;
-    NSDictionary *icons = @{@"home":@"house.fill", @"popular":@"flame", @"collection":@"square.stack", @"favorites":@"heart"};
+    NSDictionary *icons = @{@"home":@"house", @"popular":@"flame", @"collection":@"rectangle.stack", @"favorites":@"heart"};
     NSMutableArray<ActionButton *> *links = [NSMutableArray new];
     for (ActionButton *b in self.sidebar.subviews) {
         if ([b isKindOfClass:ActionButton.class] && icons[b.command] && b.imagePosition == NSImageLeft)
@@ -318,18 +455,24 @@ static NSString *ItemPath(NSString *path) {
     CGFloat x = floor((NSWidth(self.tabs.bounds) - width * links.count)/2);
     for (ActionButton *link in links) {
         NSString *title = [link.command isEqual:@"collection"] ? @"Коллекция" : link.accessibilityLabel;
-        ActionButton *tab = Button(self.tabs,NSMakeRect(x,1,width,44),icons[link.command],title,link.command,0,@"icon");
+        ActionButton *tab = Button(self.tabs,NSMakeRect(x,4,width,NSHeight(self.tabs.bounds)-8),@"",title,link.command,0,@"tab");
         tab.imagePosition = NSImageAbove;
-        tab.font = [NSFont systemFontOfSize:width < 92 ? 10 : 11 weight:NSFontWeightMedium];
+        tab.font = [NSFont systemFontOfSize:11 weight:NSFontWeightRegular];
         tab.title = title;
+        tab.toolTip = nil;
         tab.contentTintColor = link.currentSection ? Color(0x8bf6ad) : Color(0xa3b8ad);
+        tab.image = NavigationGlyph(icons[link.command],tab.contentTintColor);
         tab.accessibilityValue = link.currentSection ? @"Выбрано" : @"";
         x += width;
     }
 }
 
-- (void)updateTransport {
+- (void)updatePlaybackHighlights {
     for (PlayingHighlight *highlight in playingHighlights) [highlight refresh];
+}
+
+- (void)updateTransport {
+    [self updatePlaybackHighlights];
     NSDictionary *state = self.playback;
     BOOL playing = [state[@"playing"] boolValue];
     NSString *title = [state[@"title"] length] ? state[@"title"] : self.selected[@"title"] ?: @"Мой поток";
@@ -373,7 +516,7 @@ static NSString *ItemPath(NSString *path) {
             BOOL on = [state[@"like"] integerValue] == 2;
             button.enabled = [state[@"like"] integerValue] > 0;
             button.contentTintColor = on ? Color(0x87f4ad) : NSColor.whiteColor;
-            button.image = Symbol(on ? @"heart.fill" : @"heart",16);
+            button.image = ButtonSymbol(on ? @"heart.fill" : @"heart",17);
             button.toolTip = button.accessibilityLabel = on ? @"Убрать из любимого" : @"В любимое";
         }
     }
@@ -393,20 +536,20 @@ static NSSlider *Slider(NSRect rect, NSString *title) {
 static void Player(void) {
     CGFloat width = app.player.bounds.size.width;
     if (NSHeight(app.player.bounds) > 86) {
-        app.cover = Art(app.player, NSMakeRect(13,5,32,32), 7);
-        app.trackTitle = Label(app.player, NSMakeRect(55,4,width-140,19), @"", 14, @"title");
-        app.artist = Label(app.player, NSMakeRect(55,23,width-140,17), @"", 12, @"muted");
-        Button(app.player, NSMakeRect(9,2,width-94,38), @"", @"Мини-плеер", @"mini", 0, @"overlay");
-        Button(app.player, NSMakeRect(width-81,3,36,36), @"heart", @"В любимое", @"playerLike", 0, @"icon");
-        Button(app.player, NSMakeRect(width-43,3,36,36), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
-        app.elapsed = Label(app.player, NSMakeRect(12,78,42,17), @"", 11, @"muted");
-        app.length = Label(app.player, NSMakeRect(width-54,78,42,17), @"", 11, @"muted");
+        app.cover = Art(app.player, NSMakeRect(15,10,36,36), 7);
+        app.trackTitle = Label(app.player, NSMakeRect(61,9,width-148,19), @"", 14, @"title");
+        app.artist = Label(app.player, NSMakeRect(61,29,width-148,17), @"", 12, @"muted");
+        Button(app.player, NSMakeRect(10,5,width-94,46), @"", @"Мини-плеер", @"mini", 0, @"overlay");
+        Button(app.player, NSMakeRect(width-81,9,36,36), @"heart", @"В любимое", @"playerLike", 0, @"icon");
+        Button(app.player, NSMakeRect(width-43,9,36,36), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
+        app.elapsed = Label(app.player, NSMakeRect(15,107,42,17), @"", 11, @"muted");
+        app.length = Label(app.player, NSMakeRect(width-57,107,42,17), @"", 11, @"muted");
         app.length.alignment = NSTextAlignmentRight;
-        app.progress = Slider(NSMakeRect(55,77,width-110,18), @"Позиция");
+        app.progress = Slider(NSMakeRect(59,106,width-118,18), @"Позиция");
         CGFloat edge = NSMinX([app.player.subviews firstObject].frame);
         for (ActionButton *b in app.player.subviews)
             if ([b isKindOfClass:ActionButton.class] && [b.command isEqual:@"repeat"]) edge = NSMinX(b.frame);
-        app.volume = Slider(NSMakeRect(39,50,MIN(108,edge-43),19), @"Громкость");
+        app.volume = Slider(NSMakeRect(39,70,MIN(108,edge-45),19), @"Громкость");
         [app updateTransport];
         return;
     }
@@ -594,7 +737,10 @@ void pulse_tracks(double y, double width, const void *action, size_t length) {
 }
 - (void)reflectScrolledClipView:(NSClipView *)clip {
     [super reflectScrolledClipView:clip];
-    if (self.kind && self.superview) app.shelfOffsets[@(self.kind)] = @(clip.bounds.origin.x);
+    if (self.kind && self.superview) {
+        app.shelfOffsets[@(self.kind)] = @(clip.bounds.origin.x);
+        [app updatePlaybackHighlights];
+    }
 }
 @end
 
