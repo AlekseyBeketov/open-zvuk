@@ -10,7 +10,7 @@ Copyright © 2026 Alex Beketov
 
 [MIT](LICENSE) относится к собственному коду и графике Пульса. Автор описывает свой способ распространения приложения. Это не ограничивает права, предоставленные MIT, включая коммерческое использование кода. Условия MIT не предоставляют прав на сервис Звук, его программное обеспечение, оформление, каталоги, записи, обложки, названия и товарные знаки. Права остаются у их владельцев. Материалы каталога и записи в дистрибутив не входят.
 
-Доступ предоставляется самим сервисом на условиях [соглашения Звука](https://zvuk.com/terms), включая раздел 10. У сервиса есть собственная [политика обработки персональных данных](https://zvuk.com/privacy-policy). Пульс не даёт прав на скачивание или распространение контента и не заменяет подписку.
+Доступ предоставляется самим сервисом на условиях [соглашения Звука](https://zvuk.com/terms). У сервиса есть собственная [политика обработки персональных данных](https://zvuk.com/privacy-policy). Пульс не даёт прав на скачивание или распространение контента и не заменяет подписку.
 
 Если вы правообладатель, [свяжитесь с автором через GitHub](https://github.com/AlekseyBeketov/open-zvuk/issues/new). Укажите спорный материал, ссылку и суть обращения. Пожалуйста, не публикуйте личные данные, документы, логи и сведения для входа.
 
@@ -22,7 +22,7 @@ I built Pulse to use [Zvuk](https://zvuk.com/) in a dedicated Mac app. This is a
 
 The [MIT License](LICENSE) applies to original Pulse code and artwork. The author's choice to distribute Pulse for free does not limit the rights granted by MIT, including commercial use of that code. No rights to the service, its software, design, catalog, recordings, covers, names or trademarks are granted. These belong to their respective owners. No catalog content or recordings are bundled.
 
-Use of the service is subject to [Zvuk’s terms](https://zvuk.com/terms), including section 10, and its [privacy policy](https://zvuk.com/privacy-policy). Pulse does not grant permission to download or redistribute content or replace a subscription.
+Use of the service is subject to [Zvuk’s terms](https://zvuk.com/terms) and its [privacy policy](https://zvuk.com/privacy-policy). Pulse does not grant permission to download or redistribute content or replace a subscription.
 
 Rights holders can [contact the maintainer on GitHub](https://github.com/AlekseyBeketov/open-zvuk/issues/new) with a link and a description of their concern. Please keep personal data, documents, logs and login details out of public issues.
 

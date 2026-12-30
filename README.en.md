@@ -58,6 +58,6 @@ Player tests use a separate app, a local page, a silent WAV file and offline tes
 
 Pulse relies on the website’s controls. Changes to the site can affect actions and filters. Only loaded catalog entries are shown. The book index uses a temporary profile because the main session redirected it to an error page. Selected books use the main profile.
 
-[Zvuk LLC](https://zvuk.com/info-it) owns the service. Pulse is independent of Zvuk and [Sber](https://www.sberbank.ru/ru/person). Official resources include [Zvuk](https://zvuk.com/), [Help](https://help.zvuk.com/) and [SberPrime](https://sberprime.sber.ru/). [Zvuk’s terms](https://zvuk.com/terms) govern access to content. Section 10.1 restricts copying, modifying and distributing the service and its content. The author has not obtained separate authorization from Zvuk for this client. Some features require a subscription.
+[Zvuk LLC](https://zvuk.com/info-it) owns the service. Pulse is independent of Zvuk and [Sber](https://www.sberbank.ru/ru/person). Official resources include [Zvuk](https://zvuk.com/), [Help](https://help.zvuk.com/) and [SberPrime](https://sberprime.sber.ru/). [Zvuk’s terms](https://zvuk.com/terms) govern access to content.
 
 The [MIT License](LICENSE) covers the project’s own code and artwork. The service, music, artwork, catalogs and trademarks belong to their respective owners. See [rights and third-party notices](NOTICE.md). [Bloodify](https://github.com/awesamarth/bloodify) inspired the choice of Blood for a desktop player.
