@@ -4,7 +4,7 @@
 
 A free, unofficial desktop client for [Zvuk](https://zvuk.com/) on Apple Silicon Macs running macOS 15 or later. Search for music, browse your library and control playback with the keyboard. Blood and AppKit power the native interface. The official Zvuk web player handles sign-in and playback inside WebKit.
 
-I built Pulse because I wanted a dedicated Mac app for a service I enjoy. This is an open-source fan project. I earn no income from it and collect no user data. Thanks to the [Zvuk](https://zvuk.com/) team for the service!
+Pulse is a free, independent, open-source project created out of appreciation for Zvuk and respect for the work of its team. Its goal is to make the service more convenient to use on a Mac. As the developer, I earn no income from the app, sell no subscriptions, run no ads of my own and collect no user data. I am grateful to the [Zvuk](https://zvuk.com/) team for their work.
 
 ## Install and update
 

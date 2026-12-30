@@ -4,7 +4,7 @@ Copyright © 2026 Alex Beketov
 
 ## Об этом проекте
 
-Я сделал Пульс, потому что хотел пользоваться любимым сервисом [Звук](https://zvuk.com/) в отдельном приложении на Mac. Это независимый бесплатный фан-проект с открытым исходным кодом. Я не получаю от него дохода, не показываю собственную рекламу, не продаю подписки и не собираю данные пользователей. Спасибо команде Звука за сервис.
+Пульс — бесплатный независимый проект с открытым исходным кодом, созданный из любви к сервису «Звук» и уважения к работе его команды. Цель проекта — сделать использование любимого сервиса на Mac более удобным. Как разработчик, я не получаю дохода от приложения, не продаю подписки, не размещаю собственную рекламу и не собираю данные пользователей. Благодарю команду [Звука](https://zvuk.com/) за их работу.
 
 Владелец сервиса — [ООО «Звук»](https://zvuk.com/info-it). Ни ООО «Звук», ни [Сбер](https://www.sberbank.ru/ru/person) не участвуют в разработке Пульса. Проект не представляет компании и не заявляет об их одобрении. [Звук](https://zvuk.com/), [Сбер](https://www.sberbank.ru/ru/person) и [СберПрайм](https://sberprime.sber.ru/) упомянуты для идентификации соответствующих продуктов и организаций.
 
@@ -16,7 +16,7 @@ Copyright © 2026 Alex Beketov
 
 ## About the project
 
-I built Pulse to use [Zvuk](https://zvuk.com/) in a dedicated Mac app. This is a free, independent, open-source fan project. I earn no income from it, sell no subscriptions, run no ads of my own and collect no user data. Thank you to the team behind Zvuk.
+Pulse is a free, independent, open-source project created out of appreciation for Zvuk and respect for the work of its team. Its goal is to make the service more convenient to use on a Mac. As the developer, I earn no income from the app, sell no subscriptions, run no ads of my own and collect no user data. I am grateful to the [Zvuk](https://zvuk.com/) team for their work.
 
 [Zvuk LLC](https://zvuk.com/info-it) owns the service. Pulse is independent of Zvuk LLC and [Sber](https://www.sberbank.ru/ru/person) and claims no affiliation or endorsement. Zvuk, Sber and [SberPrime](https://sberprime.sber.ru/) are named solely to identify the respective products and organizations.
 
