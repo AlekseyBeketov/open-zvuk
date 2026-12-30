@@ -55,7 +55,6 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     NSArray *home = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"home"]);
     if (home.count) [self.pages setObject:home forKey:@"/"];
     self.history = [NSMutableArray new];
-    self.saved = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"saved"]);
     self.recent = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"recent"]);
 }
 
@@ -88,14 +87,36 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     [NSUserDefaults.standardUserDefaults setObject:self.recent forKey:@"recent"];
 }
 
-- (void)toggleSaved:(NSUInteger)index {
-    if (index >= self.entries.count) return;
-    NSDictionary *entry = self.entries[index];
-    BOOL adding = ![[self.saved valueForKey:@"path"] containsObject:entry[@"path"]];
-    self.saved = Updated(self.saved, entry, adding);
-    [NSUserDefaults.standardUserDefaults setObject:self.saved forKey:@"saved"];
-    if ([self.route[@"page"] integerValue] == 4) self.entries = self.saved;
-    [self emit:@"draw" index:0];
+- (void)notify:(NSString *)message {
+    [self.toast removeFromSuperview];
+    CGFloat width = MIN(530, NSWidth(self.root.bounds) - 48);
+    NSTextField *toast = Label(self.root, NSMakeRect((NSWidth(self.root.bounds)-width)/2,NSHeight(self.root.bounds)-139,width,35),
+        message, 14, @"title");
+    toast.alignment = NSTextAlignmentCenter;
+    toast.wantsLayer = YES;
+    toast.layer.backgroundColor = Color(0x244d37).CGColor;
+    toast.layer.cornerRadius = 11;
+    toast.layer.masksToBounds = YES;
+    self.toast = toast;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [toast removeFromSuperview];
+        if (self.toast == toast) self.toast = nil;
+    });
+}
+
+- (void)changeLike:(NSDictionary *)entry inView:(WKWebView *)view {
+    if (!self.signedIn) { [self notify:@"Войди в Звук, чтобы менять «Любимое»"]; return; }
+    NSString *path = entry[@"path"];
+    if (![path hasPrefix:@"/"]) return;
+    if (view == self.catalogue && (![entry[@"like"] integerValue] || [self.route[@"page"] integerValue] == 5)) {
+        // Cards without an inline control can only be changed on their own page.
+        NSUInteger index = [self.entries indexOfObjectIdenticalTo:entry];
+        if (index == NSNotFound) return;
+        self.likedDetail = entry;
+        [self emit:@"open" index:index];
+        return;
+    }
+    [self send:@"like" to:view key:path value:[entry[@"like"] integerValue] == 2 ? 1 : 2];
 }
 
 - (void)serviceError:(NSString *)message {
@@ -113,7 +134,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 
 - (void)openRoute:(NSDictionary *)route push:(BOOL)push reload:(BOOL)reload {
     NSUInteger page = [route[@"page"] unsignedIntegerValue];
-    BOOL local = page == 4 || page == 5;
+    BOOL local = page == 5;
     if (!local && self.challengeView) {
         [self showWeb:self.challengeView];
         return;
@@ -129,6 +150,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     [self site:@"close"];
     self.route = route;
+    self.detailLike = 0;
+    if (![self.likedDetail[@"path"] isEqual:route[@"path"]]) self.likedDetail = nil;
     self.pendingFlow = page == 16;
     self.flowSettings = nil;
     self.requestedItem = nil;
@@ -142,7 +165,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.backButton.enabled = self.history.count > 0;
     self.search.stringValue = route[@"query"] ?: @"";
     if (local) {
-        self.entries = page == 4 ? self.saved : self.recent;
+        self.entries = self.recent;
         return;
     }
     NSString *path = route[@"path"];
@@ -230,7 +253,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             if (view != self.catalogue && view != self.audio) return;
             if (error || ![result isEqual:@YES]) {
                 PulseLog(CommandUnavailable, error.code);
-                [self serviceError:@"Команда пока недоступна в Звуке"];
+                if ([command isEqual:@"like"]) [self notify:@"Звук пока не позволяет изменить отметку этой записи"];
+                else [self serviceError:@"Команда пока недоступна в Звуке"];
             }
         }];
 }
@@ -306,6 +330,31 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"likeRejected"]) {
+        [self notify:@"Звук не подтвердил изменение «Любимого»"];
+        return;
+    }
+    if ([type isEqual:@"heart"]) {
+        NSString *path = String(data[@"path"]);
+        NSNumber *like = data[@"like"];
+        if (!path.length || (![like isEqual:@1] && ![like isEqual:@2])) return;
+        if ([path hasPrefix:@"/track/"] && self.favoritesTotal)
+            self.favoritesTotal = like.integerValue == 2 ? self.favoritesTotal + 1 : self.favoritesTotal - 1;
+        [self.pages removeAllObjects];
+        if ([path isEqual:self.route[@"path"]]) self.detailLike = like.integerValue;
+        for (NSString *list in @[@"entries", @"recent"]) {
+            NSMutableArray *items = [[self valueForKey:list] mutableCopy];
+            NSUInteger i = [[items valueForKey:@"path"] indexOfObject:path];
+            if (items && i != NSNotFound) {
+                NSMutableDictionary *row = [items[i] mutableCopy];
+                row[@"like"] = like;
+                items[i] = row;
+                [self setValue:items forKey:list];
+            }
+        }
+        [self emit:@"draw" index:0];
+        return;
+    }
     if ([type isEqual:@"flowRejected"] && view == self.catalogue && [self.route[@"page"] integerValue] == 16) {
         PulseLog(CommandUnavailable, 16);
         [self serviceError:@"Звук не подтвердил изменение. Сбрось настройки или повтори выбор."];
@@ -381,6 +430,15 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             self.notificationTab = tab;
         }
         NSArray *items = ReadEntries(data[@"entries"]);
+        if ([self.route[@"page"] integerValue] == 6) {
+            self.detailLike = [data[@"detailLike"] isEqual:@1] ? 1 : [data[@"detailLike"] isEqual:@2] ? 2 : 0;
+            if (self.likedDetail && (self.detailLike || items.count)) {
+                NSInteger before = [self.likedDetail[@"like"] integerValue];
+                self.likedDetail = nil;
+                if (self.detailLike) [self send:@"like" to:view key:path value:before == 2 ? 1 : 2];
+                else [self notify:@"Для этой записи у Звука нет кнопки «В любимое»"];
+            }
+        }
         if (self.pendingSection) {
             if (!items.count) return;
             NSUInteger section = self.pendingSection;

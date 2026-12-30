@@ -24,7 +24,65 @@
             .find(node => clean(node.textContent) === name);
     }
     function likeButton(row) {
-        return row?.querySelector('button[class*="LikeButton"],button[class*="FavoriteButton"],button[class*="likeButton"],button[aria-label*="любим" i]');
+        return row?.querySelector('button[class*="Controls_addButton"],button[class*="LikeButton"],button[class*="FavoriteButton"],button[class*="likeButton"],button[aria-label*="любим" i],button[aria-label*="коллекци" i]') ||
+            row?.querySelector('[class*="AnimatedAddToCollectionIcon_root"]')?.closest('button,[role="button"]');
+    }
+    function likeState(button) {
+        if (!button) return 0;
+        const pressed = button.getAttribute("aria-pressed") ?? button.getAttribute("aria-checked");
+        if (pressed !== null) return pressed === "true" ? 2 : 1;
+        const icon = button.querySelector('[class*="AnimatedAddToCollectionIcon_root"]');
+        if (icon) {
+            const outline = [...icon.children].find(layer => !layer.matches('[class*="fillLayer"]'));
+            if (outline) return outline.matches('[class*="iconHidden"]') ? 2 : 1;
+        }
+        return /(?:^|[_ ])(?:active|liked|selected)(?:[_ ]|$)|убрать|удалить/i.test(button.className + " " + button.getAttribute("aria-label")) ? 2 : 1;
+    }
+    const retained = new Map();
+    const pendingLikes = new Map();
+    function changeHeart(key, desired, node) {
+        const button = likeButton(node);
+        if (pendingLikes.has(key)) return true;
+        if (!button?.isConnected) {
+            const undo = retained.get(key)?.undo;
+            if (desired !== 2 || !undo?.isConnected || !click(undo)) return false;
+            schedule();
+            return true;
+        }
+        const before = likeState(button);
+        if (before === desired) { schedule(); return true; }
+        const index = [...targets.keys()].filter(k => k.startsWith("/track/")).indexOf(key);
+        if (favoritePage() && desired === 1 && index >= 0) {
+            retained.set(key, {index, entry: lastEntries.get(key)});
+        }
+        if (!click(button)) { retained.delete(key); return false; }
+        pendingLikes.set(key, desired);
+        const confirm = () => {
+            const live = targets.get(key) || node;
+            let state = likeState(likeButton(live));
+            if (!live.isConnected && retained.has(key)) {
+                state = 1;
+                retained.get(key).undo = all(document, 'button,[role=button]').find(b =>
+                    /^(Отменить|Вернуть)$/.test(clean(b.innerText)) && b.closest('[role=status],[class*="Toast"],[class*="Snackbar"]'));
+            }
+            if (state !== desired) return false;
+            if (state === 2) retained.delete(key);
+            pendingLikes.delete(key);
+            post({type:"heart", path:key, like:state});
+            catalogue();
+            return true;
+        };
+        setTimeout(() => {
+            if (confirm()) return;
+            setTimeout(() => {
+                if (confirm()) return;
+                pendingLikes.delete(key);
+                retained.delete(key);
+                post({type:"likeRejected"});
+                catalogue();
+            }, 1200);
+        }, 320);
+        return true;
     }
     function notices(add) {
         const container = document.querySelector('[class*="NotificationsListing_root"]') || document.querySelector("main") || document;
@@ -51,13 +109,11 @@
             const age = text.find(v => /^\d+\s*(мин|ч|д|нед|мес|г)\.?$/i.test(v)) || "";
             const artist = [...new Set(all(row, 'a[href^="/artist/"]').map(a => clean(a.textContent)).filter(Boolean))].join(", ");
             const subtitle = artist || text.find(v => v !== label && v !== age && v !== group) || "";
-            const like = likeButton(row);
-            const on = like && (like.getAttribute("aria-pressed") === "true" || /active|liked|selected|убрать/i.test(like.className + " " + like.getAttribute("aria-label")));
-            add(row, kind, element.pathname, label, clean(subtitle), cover(row), "", {group, age, playable: !!row.querySelector(playButton), like: like ? (on ? 2 : 1) : 0});
+            add(row, kind, element.pathname, label, clean(subtitle), cover(row), "", {group, age, playable: !!row.querySelector(playButton)});
         }
     }
 
-    let targets = new Map();
+    let targets = new Map(), lastEntries = new Map();
     let previous = "";
     const pageSize = 30;
     let offset = 0, pendingOffset = 0, pageTimer = null;
@@ -100,12 +156,10 @@
         function add(node, kind, path, title, subtitle, image, duration = "", extra = {}) {
             if (!title || entries.has(path) || (!favoritePage() && entries.size >= 300)) return;
             entries.set(path, {kind, path, title, subtitle, image, duration, ...extra});
-            if (kind === 1 && !extra.like && likeButton(node)) {
-                const button = likeButton(node);
-                entries.get(path).like = button.getAttribute("aria-pressed") === "true" ||
-                    /active|liked|selected|убрать/i.test(button.className + " " + button.getAttribute("aria-label")) ? 2 : 1;
-            }
-            nodes.set(path, node);
+            const host = node.closest('[class*="BaseCard_root"],[class*="PlaylistCard_root"]') || node;
+            const inLibrary = (favoritePage() && kind === 1) || (location.pathname === "/collection" && [2,3,4].includes(kind));
+            entries.get(path).like = likeState(likeButton(host)) || (inLibrary ? 2 : 0);
+            nodes.set(path, host);
         }
 
         if (location.pathname === "/notifications") {
@@ -162,10 +216,14 @@
             }
         }
         targets = nodes;
+        lastEntries = entries;
         if (!entries.size && document.readyState !== "complete") return;
         let rows = [...entries.values()];
         if (favoritePage()) {
             rows = rows.filter(item => item.kind === 1);
+            for (const [path, savedRow] of retained) {
+                if (savedRow.entry && !entries.has(path)) rows.splice(savedRow.index, 0, {...savedRow.entry, like:1});
+            }
             trackCount = rows.length;
             if (pageTimer && trackCount > pendingOffset) {
                 clearTimeout(pageTimer);
@@ -177,6 +235,7 @@
         } else offset = 0;
         const payload = {
             type: "catalog", noticeTab,
+            detailLike: likeState(likeButton(document.querySelector('[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]'))),
             canTune: location.pathname === "/" && all(document, "button").some(b => /^(Настроить|Запустить поток)$/.test(clean(b.innerText))),
             path: location.pathname,
             login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
@@ -270,10 +329,9 @@
                 return true;
             }
             case "like": {
-                const button = likeButton(targets.get(key));
-                if (!button?.isConnected || !click(button)) return false;
-                schedule();
-                return true;
+                const node = targets.get(key) || (key === location.pathname &&
+                    document.querySelector('[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]'));
+                return changeHeart(key, value, node || null);
             }
             case "snapshot":
                 previous = "";

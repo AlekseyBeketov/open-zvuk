@@ -30,6 +30,18 @@ document.body.dataset.steps = "";
 document.querySelectorAll("button[data-step]").forEach(button => {
     button.onclick = () => document.body.dataset.steps += button.dataset.step;
 });
+if (location.pathname === "/favorites") {
+    document.querySelectorAll("[data-entity-id]").forEach((row, i) => {
+        const button = document.createElement("button");
+        button.className = "Controls_addButton";
+        button.innerHTML = '<div class="AnimatedAddToCollectionIcon_root"><i class="AnimatedAddToCollectionIcon_iconHidden"></i><i class="AnimatedAddToCollectionIcon_fillLayer"></i></div>';
+        button.onclick = () => {
+            if (i) row.remove();
+            else button.querySelector("i").classList.toggle("AnimatedAddToCollectionIcon_iconHidden");
+        };
+        row.append(button);
+    });
+}
 if (location.pathname === "/") {
     const settings = document.createElement("button");
     settings.textContent = "Настроить";

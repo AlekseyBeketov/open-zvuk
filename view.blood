@@ -34,7 +34,6 @@ fn sidebar(s: State) needs { Desktop } {
     y = heading + 22.0
     y = option(y, step, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
     y = option(y, step, "heart", "Любимое", "favorites", !s.web && s.page == 8)
-    y = option(y, step, "bookmark", "Сохранённое", "saved", !s.web && s.page == 4)
     y = option(y, step, "clock", "Недавние", "recent", !s.web && s.page == 5)
     if y > heading + 22.0 {
         Desktop.label(26.0, heading, 154.0, "БИБЛИОТЕКА", 11.0, "cap")
@@ -91,7 +90,7 @@ fn items(kind: u64) -> Vec<u64> needs { Desktop } {
 
 fn item_action(kind: u64, page: u64) -> str {
     if kind != 1 && kind != 6 { return "open" }
-    if page == 4 || page == 5 { return "playSaved" }
+    if page == 5 { return "playRecent" }
     "play"
 }
 
@@ -206,7 +205,6 @@ fn catalog(s: State, available: f64) needs { Desktop } {
                 let total = Desktop.total()
                 let caption = if total > 0 { "Любимое · ${total}" } else { "Любимое" }
                 Desktop.button(32.0, y, 185.0, 40.0, "heart.fill", caption, "favorites", 0, "primary")
-                Desktop.button(226.0, y, 176.0, 40.0, "bookmark", "Сохранённое", "saved", 0, "account")
                 y += 66.0
             }
             let expanded = s.page >= 2 && s.page != 7
@@ -235,10 +233,10 @@ fn catalog(s: State, available: f64) needs { Desktop } {
     Desktop.finish(y + 20.0)
 }
 
-test "all twelve menu entries fit above settings" {
-    assert 92.0 + 12.0 * menu_step(636.0) + 28.0 <= 636.0 - 132.0
-    assert 92.0 + 12.0 * menu_step(690.0) + 28.0 <= 690.0 - 132.0
-    assert 105.0 + 12.0 * menu_step(760.0) + 28.0 <= 760.0 - 132.0
+test "all eleven menu entries fit above settings" {
+    assert 92.0 + 11.0 * menu_step(636.0) + 28.0 <= 636.0 - 132.0
+    assert 92.0 + 11.0 * menu_step(690.0) + 28.0 <= 690.0 - 132.0
+    assert 105.0 + 11.0 * menu_step(760.0) + 28.0 <= 760.0 - 132.0
 }
 
 test "three to seven covers fit at supported window sizes" {
@@ -252,9 +250,9 @@ test "library sections are named consistently" {
     assert select(4) == "Плейлисты"
 }
 
-test "saved music resolves the original page before playing" {
-    assert item_action(1, 4) == "playSaved"
-    assert item_action(6, 5) == "playSaved"
+test "recent music resolves the original page before playing" {
+    assert item_action(1, 5) == "playRecent"
+    assert item_action(6, 5) == "playRecent"
     assert item_action(1, 1) == "play"
-    assert item_action(2, 4) == "open"
+    assert item_action(2, 5) == "open"
 }

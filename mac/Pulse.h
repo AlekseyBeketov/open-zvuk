@@ -31,12 +31,16 @@
 @property(strong) WKWebsiteDataStore *bookStore;
 @property(copy) NSDictionary *catalogueRoute, *flowSettings;
 @property BOOL pendingFlow;
+@property NSInteger detailLike;
+@property(strong) NSDictionary *likedDetail;
+@property(strong) NSTextField *toast;
+- (void)notify:(NSString *)message;
 - (void)flowSliderChanged:(NSSlider *)slider;
 @property(copy) NSArray *catalogueItems;
 @property(strong) WKContentWorld *world;
 @property(strong) NSCache *pages;
 @property(copy) NSString *script, *playbackScript, *errorText, *pendingSite;
-@property(copy) NSArray<NSDictionary *> *saved, *recent;
+@property(copy) NSArray<NSDictionary *> *recent;
 @property BOOL paging, loading, web, signedIn, scrollTop, waitingForPlayer;
 @property NSUInteger notificationTab;
 @property NSUInteger argument, generation, playRequest, pendingSection, offset, favoritesTotal;
@@ -62,7 +66,7 @@
 - (void)showWeb:(WKWebView *)view;
 - (void)refresh;
 - (void)serviceError:(NSString *)message;
-- (void)toggleSaved:(NSUInteger)index;
+- (void)changeLike:(NSDictionary *)entry inView:(WKWebView *)view;
 - (void)remember:(NSDictionary *)item;
 - (void)setupService;
 - (void)send:(NSString *)command to:(WKWebView *)view key:(NSString *)key value:(double)value;

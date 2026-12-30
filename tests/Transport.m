@@ -19,8 +19,6 @@ static void step(double delay, dispatch_block_t action) {
 }
 static void startTests(void) {
     steps = [NSMutableArray new];
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"saved"];
-    app.saved = @[];
     step(1.2, ^{
         check(app.entries.count == 2, @"local catalogue");
         NSMutableArray<ActionButton *> *rows = [NSMutableArray new];
@@ -55,7 +53,6 @@ static void startTests(void) {
         kids.state = NSControlStateValueOff;
         [app changeSection:kids];
         [app.preferences close];
-        [app emit:@"save" index:0];
         [app emit:@"play" index:0];
     });
     step(0.9, ^{
@@ -72,7 +69,6 @@ static void startTests(void) {
             }
         }
         [app.preferences close];
-        check(app.saved.count == 1, @"local bookmark");
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
         [app emit:@"seek" index:5000];
         [app emit:@"volume" index:3000];
@@ -91,17 +87,15 @@ static void startTests(void) {
         [app.audio evaluateJavaScript:@"document.body.dataset.steps" completionHandler:^(id n,NSError *error) {
             check([n isEqual:@"nextprevious"], @"next and previous");
             [app emit:@"mute" index:0];
-            [app emit:@"saved" index:0];
+            [app emit:@"recent" index:0];
         }];
     });
     step(0.8, ^{
         check([app.playback[@"volume"] doubleValue] == 0, @"mute");
         [app emit:@"mute" index:0];
-        check([app.route[@"page"] integerValue]==4 && app.entries.count==1,@"saved list");
-        [app emit:@"save" index:0];
+        check([app.route[@"page"] integerValue]==5 && app.entries.count,@"recent list");
     });
     step(0.8, ^{
-        check(!app.saved.count && !app.entries.count,@"remove bookmark");
         check(app.audio != nil && [app.playback[@"playing"] boolValue],@"player retained on navigation");
         check(fabs([app.playback[@"volume"] doubleValue] - .3)<.001, @"unmute");
         check(!app.web, @"all controls stay native");
@@ -129,6 +123,22 @@ static void startTests(void) {
     });
     step(0.8, ^{
         check(!app.web && !app.challengeView && !app.errorText, @"return to native screen after verification");
+        [app emit:@"favorites" index:0];
+    });
+    step(1.0, ^{
+        check(app.entries.count == 2 && [app.entries[0][@"like"] isEqual:@2], @"filled favorite from animated icon");
+        [app emit:@"like" index:0];
+    });
+    step(.6, ^{
+        check(app.entries.count == 2 && [app.entries[0][@"like"] isEqual:@1], @"unliked track stays in place");
+        [app emit:@"like" index:0];
+    });
+    step(.6, ^{
+        check([app.entries[0][@"like"] isEqual:@2], @"restore with second click");
+        [app emit:@"like" index:1];
+    });
+    step(.6, ^{
+        check(app.entries.count == 2 && [app.entries[1][@"like"] isEqual:@1], @"keep row removed by service");
         [app emit:@"notifications" index:0];
     });
     step(1.0, ^{

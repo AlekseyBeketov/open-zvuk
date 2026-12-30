@@ -51,10 +51,9 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     else if action == "search" { navigate(mut s, 1, "/search", "Поиск", 0) }
     else if action == "radio" { navigate(mut s, 2, "/radio", "Радио", 0) }
     else if action == "books" { navigate(mut s, 3, "/podcasts-audiobooks", "Книги и подкасты", 0) }
-    else if action == "saved" { navigate(mut s, 4, "saved", "Сохранённое", 0) }
     else if action == "recent" { navigate(mut s, 5, "recent", "Недавние", 0) }
     else if action == "open" { navigate(mut s, 6, "detail", "", index) }
-    else if action == "playSaved" { navigate(mut s, 6, "listen", "", index) }
+    else if action == "playRecent" { navigate(mut s, 6, "listen", "", index) }
     else if action == "collection" { navigate(mut s, 7, "/collection", "Моя коллекция", 0) }
     else if action == "favorites" { navigate(mut s, 8, "/favorites", "Любимое", 0) }
     else if action == "popular" { navigate(mut s, 9, "/popular", "Популярное", 0) }
@@ -70,7 +69,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         return
     }
     else if action == "notifications" { navigate(mut s, 12, "/notifications", "Уведомления", 0) }
-    else if action == "noticeTab" || action == "like" {
+    else if action == "noticeTab" || action == "like" || action == "likeDetail" {
         Desktop.local(action, index)
         return
     }
@@ -89,7 +88,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
     }
     else if action == "manageLogin" { Desktop.site("profile") }
     else if action == "login" {
-        if s.page == 3 || s.page == 4 || s.page == 5 {
+        if s.page == 3 || s.page == 5 {
             navigate(mut s, 0, "/", "Главная", 0)
         }
         Desktop.site("login")
@@ -103,7 +102,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         let tracks = items(1)
         if s.page == 0 || s.page == 16 { Desktop.play("flow", 0) }
         else if tracks.len() > 0 {
-            if s.page == 4 || s.page == 5 { navigate(mut s, 6, "listen", "", tracks[0]) }
+            if s.page == 5 { navigate(mut s, 6, "listen", "", tracks[0]) }
             else { Desktop.play("play", tracks[0]) }
         } else { Desktop.local("focus", 0) }
     }
@@ -113,7 +112,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         Desktop.play(action, index)
         return
     }
-    else if action == "preferences" || action == "focus" || action == "mini" || action == "refresh" || action == "save" ||
+    else if action == "preferences" || action == "focus" || action == "mini" || action == "refresh" ||
             action == "earlier" || action == "later" {
         Desktop.local(action, index)
         return

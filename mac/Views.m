@@ -81,18 +81,18 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
     BOOL nav = [style isEqual:@"nav"] || [style isEqual:@"active"];
     BOOL more = [style isEqual:@"more"];
     BOOL bright = [style isEqual:@"play"] || [style isEqual:@"primary"];
-    BOOL icon = [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"bookmark"];
+    BOOL icon = [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"badge"];
     BOOL overlay = [style isEqual:@"overlay"];
     b.restColor = NSColor.clearColor;
     if ([style isEqual:@"active"]) b.restColor = Color(0x183f2c);
     if ([style isEqual:@"account"]) b.restColor = Color(0x20332b);
     if ([style isEqual:@"logo"]) b.restColor = Color(0x0b9650);
-    if ([style isEqual:@"bookmark"]) b.restColor = [NSColor.blackColor colorWithAlphaComponent:.56];
+    if ([style isEqual:@"badge"]) b.restColor = [NSColor.blackColor colorWithAlphaComponent:.56];
     if (bright) b.restColor = Color(0x8bf6ad);
-    b.overColor = bright ? Color(0xbafacf) : [style isEqual:@"bookmark"] ? Color(0x0b7446) :
+    b.overColor = bright ? Color(0xbafacf) : [style isEqual:@"badge"] ? Color(0x0b7446) :
         [NSColor.whiteColor colorWithAlphaComponent:overlay ? .075 : .13];
     b.layer.backgroundColor = b.restColor.CGColor;
-    b.layer.cornerRadius = bright || [style isEqual:@"account"] || [style isEqual:@"bookmark"] ? rect.size.height / 2 : 11;
+    b.layer.cornerRadius = bright || [style isEqual:@"account"] || [style isEqual:@"badge"] ? rect.size.height / 2 : 11;
     b.layer.cornerCurve = kCACornerCurveContinuous;
     if (bright) b.layer.cornerCurve = kCACornerCurveCircular;
     b.font = [NSFont systemFontOfSize:nav ? 14 : bright ? 15 : 13 weight:NSFontWeightSemibold];
@@ -104,7 +104,7 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
     b.contentTintColor = ink;
     b.title = @"";
     if (symbol.length) {
-        b.image = Symbol(symbol, more ? 11 : [style isEqual:@"logo"] ? 22 : [style isEqual:@"bookmark"] ? 13 : 16);
+        b.image = Symbol(symbol, more ? 11 : [style isEqual:@"logo"] ? 22 : [style isEqual:@"badge"] ? 13 : 16);
         b.imagePosition = icon ? NSImageOnly : more ? NSImageRight : NSImageLeft;
     }
     if (!icon && !overlay) {
@@ -346,7 +346,10 @@ void pulse_banner(double x, double y, double w, double h) {
 }
 void pulse_heading(double x, double y, double w) {
     @autoreleasepool {
-        Label(app.surface, NSMakeRect(x,y,w,42), app.route[@"title"], 31, @"bold");
+        Label(app.surface, NSMakeRect(x,y,w-(app.detailLike ? 52 : 0),42), app.route[@"title"], 31, @"bold");
+        if (app.detailLike) Button(app.surface, NSMakeRect(x+w-46,y,40,40),
+            app.detailLike == 2 ? @"heart.fill" : @"heart", app.detailLike == 2 ? @"Убрать из любимого" : @"В любимое",
+            @"likeDetail", 0, @"icon");
     }
 }
 void pulse_reset_scroll(void) { app.scrollTop = YES; }
@@ -377,13 +380,17 @@ void pulse_item(uint64_t index, double x, double y, double width, bool row, cons
         NSString *command = Text(action, length);
         Button(app.surface, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
             [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
-        if (row && ![command isEqual:@"playSaved"]) {
+        if (row && ![command isEqual:@"playRecent"]) {
             Button(app.surface, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью",
                 @"reveal", index, @"icon");
         }
-        BOOL saved = [[app.saved valueForKey:@"path"] containsObject:entry[@"path"]];
-        Button(app.surface, NSMakeRect(x+width-36,y+7,29,29), saved ? @"bookmark.fill" : @"bookmark",
-            saved ? @"Убрать из сохранённых" : @"Сохранить на этом Mac", @"save", index, row ? @"icon" : @"bookmark");
+        if (kind == 1 || kind == 2 || kind == 4 || [entry[@"like"] integerValue]) {
+            BOOL liked = [entry[@"like"] integerValue] == 2;
+            ActionButton *heart = Button(app.surface, NSMakeRect(x+width-36,y+7,29,29),
+                liked ? @"heart.fill" : @"heart", liked ? @"Убрать из любимого" : @"В любимое",
+                @"like", index, row ? @"icon" : @"badge");
+            if (liked) heart.contentTintColor = Color(0x87f4ad);
+        }
     }
 }
 double pulse_notices(double width) {
@@ -438,13 +445,12 @@ void pulse_finish(double height) {
         if ((!app.entries.count && [app.route[@"page"] integerValue] != 16) || app.errorText) {
             NSUInteger page = [app.route[@"page"] unsignedIntegerValue];
             NSString *message = app.errorText ?: (app.loading ? @"Загружаем музыку…" :
-                page == 4 ? @"Сохраняй треки и альбомы значком закладки" :
                 page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
                 page == 12 ? (app.signedIn ? @"В этом разделе пока нет уведомлений" : @"Войди в Звук, чтобы увидеть уведомления") :
                 page == 1 ? @"По этому запросу ничего не найдено" : @"В этом разделе пока нет записей");
             Label(app.document, NSMakeRect(32,height,width-64,26),message,16,@"muted");
             if (app.errorText) Button(app.document, NSMakeRect(32,height+44,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");
-            if (!app.loading && (!app.signedIn || app.challengeView) && page != 4 && page != 5)
+            if (!app.loading && (!app.signedIn || app.challengeView) && page != 5)
                 Button(app.document, NSMakeRect(app.errorText ? 196 : 32,height+44,195,40),@"person.crop.circle",app.challengeView ? @"Пройти проверку" : @"Войти",@"login",0,@"account");
             height += 120;
         }

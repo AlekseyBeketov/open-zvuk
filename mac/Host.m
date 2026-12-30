@@ -341,12 +341,14 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         else if ([command isEqual:@"noticeTab"] && [app.route[@"page"] integerValue] == 12 && index <= 4) {
             if (index != app.notificationTab) [app send:command to:app.catalogue key:nil value:index];
         }
+        else if ([command isEqual:@"likeDetail"] && app.detailLike) {
+            [app changeLike:@{@"path":app.route[@"path"], @"like":@(app.detailLike)} inView:app.catalogue];
+        }
         else if ([command isEqual:@"like"] && index < app.entries.count) {
-            [app send:command to:app.catalogue key:app.entries[index][@"path"] value:0];
+            [app changeLike:app.entries[index] inView:app.catalogue];
         }
         else if ([command isEqual:@"reveal"] && index < app.entries.count) {
             [app entryMenu:index];
         }
-        else if ([command isEqual:@"save"]) [app toggleSaved:index];
     }
 }
