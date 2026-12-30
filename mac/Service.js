@@ -39,6 +39,10 @@
         return /(?:^|[_ ])(?:active|liked|selected)(?:[_ ]|$)|убрать|удалить/i.test(button.className + " " + button.getAttribute("aria-label")) ? 2 : 1;
     }
     const retained = new Map();
+    let favoritesOrder = [];
+    function detailHeader() {
+        return document.querySelector('[class*="HeaderEntityWrapper_infoContainer"],[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]');
+    }
     const pendingLikes = new Map();
     function changeHeart(key, desired, node) {
         const button = likeButton(node);
@@ -51,14 +55,14 @@
         }
         const before = likeState(button);
         if (before === desired) { schedule(); return true; }
-        const index = [...targets.keys()].filter(k => k.startsWith("/track/")).indexOf(key);
+        const index = favoritesOrder.indexOf(key);
         if (favoritePage() && desired === 1 && index >= 0) {
             retained.set(key, {index, entry: lastEntries.get(key)});
         }
         if (!click(button)) { retained.delete(key); return false; }
         pendingLikes.set(key, desired);
         const confirm = () => {
-            const live = targets.get(key) || node;
+            const live = node.isConnected ? node : targets.get(key) || node;
             let state = likeState(likeButton(live));
             if (!live.isConnected && retained.has(key)) {
                 state = 1;
@@ -158,7 +162,7 @@
         function add(node, kind, path, title, subtitle, image, duration = "", extra = {}) {
             if (!title || entries.has(path)) return;
             entries.set(path, {kind, path, title, subtitle, image, duration, ...extra});
-            const host = node.closest('[class*="BaseCard_root"],[class*="PlaylistCard_root"]') || node;
+            const host = kind === 1 ? node : node.closest('[class*="BaseCard_root"],[class*="PlaylistCard_root"]') || node;
             const inLibrary = (favoritePage() && kind === 1) || (location.pathname === "/collection" && [2,3,4].includes(kind));
             entries.get(path).like = likeState(likeButton(host)) || (inLibrary ? 2 : 0);
             nodes.set(path, host);
@@ -223,9 +227,10 @@
         let rows = [...entries.values()];
         if (favoritePage()) {
             rows = rows.filter(item => item.kind === 1);
-            for (const [path, savedRow] of retained) {
-                if (savedRow.entry && !entries.has(path)) rows.splice(savedRow.index, 0, {...savedRow.entry, like:1});
+            for (const [path, removed] of [...retained].sort((a,b) => a[1].index-b[1].index)) {
+                if (removed.entry && !entries.has(path)) rows.splice(removed.index, 0, {...removed.entry, like:1});
             }
+            favoritesOrder = rows.map(row => row.path);
         }
         if (rows.length > known) {
             exhausted = false;
@@ -243,7 +248,7 @@
             (total ? known < total : known >= pageSize) : known > 0 && document.scrollingElement?.scrollHeight > innerHeight));
         const payload = {
             type: "catalog", noticeTab,
-            detailLike: likeState(likeButton(document.querySelector('[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]'))),
+            detailLike: likeState(likeButton(detailHeader())),
             canTune: location.pathname === "/" && all(document, "button").some(b => /^(Настроить|Запустить поток)$/.test(clean(b.innerText))),
             path: location.pathname,
             login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
@@ -407,9 +412,13 @@
                 return true;
             }
             case "like": {
-                const node = targets.get(key) || (key === location.pathname &&
-                    document.querySelector('[class*="HeaderEntityWrapper_container"],[class*="HeaderEntity_root"]'));
-                return changeHeart(key, value, node || null);
+                const node = key === location.pathname ? detailHeader() : targets.get(key);
+                if (key !== location.pathname && !likeButton(node) && !retained.get(key)?.undo?.isConnected &&
+                    (lastEntries.has(key) || retained.has(key))) {
+                    post({type:"heartPage",path:key});
+                    return true;
+                }
+                return changeHeart(key, value, node);
             }
             case "snapshot":
                 previous = "";

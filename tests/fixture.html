@@ -42,6 +42,15 @@ function addTracks(count) {
         document.body.append(row);
     }
 }
+if (location.pathname === "/playlist/0" || location.pathname === "/track/11") {
+    const header = document.createElement("header");
+    header.className = "HeaderEntityWrapper_infoContainer";
+    header.innerHTML = '<button class="LikeButton"></button>';
+    const like = header.querySelector("button");
+    like.setAttribute("aria-pressed", String(location.pathname === "/playlist/0"));
+    like.onclick = () => like.setAttribute("aria-pressed",String(like.getAttribute("aria-pressed") !== "true"));
+    document.body.prepend(header);
+}
 if (location.pathname === "/collection") {
     for(let i=0; i<16; i++) document.body.insertAdjacentHTML("beforeend", '<a href="/playlist/' + i + '">List ' + i + '</a>');
 }

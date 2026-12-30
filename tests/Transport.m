@@ -192,6 +192,10 @@ static void startTests(void) {
         NSView *list = nil;
         for (NSView *v in app.document.subviews) if ([v isKindOfClass:NSClassFromString(@"TrackList")]) list = v;
         check(list.subviews.count > 0 && list.subviews.count < 30, @"only visible rows mounted");
+        [app emit:@"like" index:1];
+    });
+    step(1.35, ^{
+        check([app.route[@"path"] isEqual:@"/track/11"] && app.detailLike == 2, @"restore detached track from native detail");
         [app emit:@"collection" index:0];
     });
     step(1.0, ^{
@@ -200,6 +204,12 @@ static void startTests(void) {
         check(shelf && NSWidth(shelf.documentView.frame)>NSWidth(shelf.bounds), @"horizontal playlist shelf");
         [shelf.documentView scrollPoint:NSMakePoint(130,0)];
         check(shelf.documentVisibleRect.origin.x == 130, @"playlist shelf scrolls independently");
+        NSUInteger playlist = [[app.entries valueForKey:@"path"] indexOfObject:@"/playlist/0"];
+        check(playlist < app.entries.count && [app.entries[playlist][@"like"] isEqual:@2], @"collection playlist heart filled");
+        [app emit:@"like" index:playlist];
+    });
+    step(1.35, ^{
+        check([app.route[@"path"] isEqual:@"/playlist/0"] && app.detailLike == 1, @"playlist changes through native detail");
         [app emit:@"notifications" index:0];
     });
     step(1.0, ^{

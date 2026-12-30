@@ -371,6 +371,15 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         [self updateTransport];
         return;
     }
+    if ([type isEqual:@"heartPage"] && view == self.catalogue && [self.route isEqual:self.catalogueRoute]) {
+        NSString *path = String(data[@"path"]);
+        NSUInteger i = [[self.entries valueForKey:@"path"] indexOfObject:path];
+        if (i < self.entries.count && ![self.route[@"path"] isEqual:path]) {
+            self.likedDetail = self.entries[i];
+            [self emit:@"open" index:i];
+        }
+        return;
+    }
     if ([type isEqual:@"likeRejected"]) {
         [self notify:@"Звук не подтвердил изменение «Любимого»"];
         return;
@@ -384,6 +393,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         [self.pages removeAllObjects];
         if ([path isEqual:self.route[@"path"]]) self.detailLike = like.integerValue;
         for (NSString *list in @[@"entries", @"recent"]) {
+            if ([list isEqual:@"entries"] && ![self.route isEqual:self.catalogueRoute] && ![self.route[@"page"] isEqual:@5]) continue;
             NSMutableArray *items = [[self valueForKey:list] mutableCopy];
             NSUInteger i = [[items valueForKey:@"path"] indexOfObject:path];
             if (items && i != NSNotFound) {
@@ -391,6 +401,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
                 row[@"like"] = like;
                 items[i] = row;
                 [self setValue:items forKey:list];
+                if ([list isEqual:@"recent"]) [NSUserDefaults.standardUserDefaults setObject:items forKey:@"recent"];
+                else if ([self.route isEqual:self.catalogueRoute]) self.catalogueItems = items;
             }
         }
         [self emit:@"draw" index:0];
