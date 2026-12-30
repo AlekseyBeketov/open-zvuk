@@ -8,7 +8,7 @@ Pulse is a free, independent, open-source project created out of appreciation fo
 
 ## Install and update
 
-1. Download `Pulse-0.5.1-arm64.zip` from [release 0.5.1](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.5.1). A SHA-256 checksum is available alongside the archive.
+1. Download `Pulse-0.5.2-arm64.zip` from [release 0.5.2](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.5.2). A SHA-256 checksum is available alongside the archive.
 2. Unzip and move `Пульс.app` to Applications. Quit Pulse with ⌘Q before updating. This build has an ad hoc signature and has not been notarized by Apple. macOS may ask for confirmation on first launch. Keep Gatekeeper enabled.
 3. Choose **Войти** and sign in on Zvuk’s page. Pulse has a persistent WebKit profile separate from your browser. If Zvuk asks you to verify your identity, complete the check manually in the same window. Zvuk controls session expiry and verification.
 
