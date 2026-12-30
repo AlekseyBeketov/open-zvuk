@@ -7,6 +7,7 @@ extern service Desktop {
     fn event(mut command: [u8]) -> u64 = "pulse_event"
     fn argument() -> u64 = "pulse_argument"
     fn width() -> f64 = "pulse_width"
+    fn content_width() -> f64 = "pulse_content_width"
     fn height() -> f64 = "pulse_height"
     fn begin(area: [u8]) = "pulse_begin"
     fn visible(action: [u8], title: [u8]) -> bool = "pulse_visible"
@@ -120,7 +121,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
 
     if action == "layout" { transport(Desktop.width()) }
     sidebar(s)
-    if !s.web { catalog(s, Desktop.width() - 208.0) }
+    if !s.web { catalog(s, Desktop.content_width()) }
 }
 
 pub fn main() {

@@ -78,7 +78,12 @@ fn columns(width: f64) -> u64 {
     else if width >= 1010.0 { 6 }
     else if width >= 808.0 { 5 }
     else if width >= 626.0 { 4 }
-    else { 3 }
+    else if width >= 432.0 { 3 }
+    else { 2 }
+}
+
+fn margin(available: f64) -> f64 {
+    if available < 620.0 { 16.0 } else { 32.0 }
 }
 
 fn items(kind: u64) -> Vec<u64> needs { Desktop } {
@@ -101,24 +106,28 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
     if list.len() == 0 { return y }
     let columns = columns(width)
     let rows = kind == 1
-    let gap = 18.0
+    let inset = margin(Desktop.content_width())
+    let small = width < 550.0
+    let gap = if small { 12.0 } else { 18.0 }
     let size = (width + gap) / columns.to_f64() - gap
-    let across = if width >= 820.0 { 4u64 } else { 3u64 }
+    let across = if width >= 820.0 { 4u64 } else if small { 2u64 } else { 3u64 }
     let limit = if rows { 6u64 } else if kind == 7 { across * 2 } else { columns }
     let count = if expanded || list.len() < limit { list.len() } else { limit }
     let page = Desktop.current()
     let has_heading = page != 2 && page != 13 && page != 14 && !(page == 3 && kind == 5) && page != 15 && page != 8 && !(page == 11 && kind == 7)
-    if has_heading { Desktop.label(32.0, y, width - 146.0, select(kind), 23.0, "bold") }
+    let more = if small { 90.0 } else { 122.0 }
+    let heading_size = if small { 19.0 } else { 23.0 }
+    if has_heading { Desktop.label(inset, y, width - more, select(kind), heading_size, "bold") }
     if page == 7 {
-        Desktop.button(width - 90.0, y, 122.0, 30.0, "chevron.right", "Все", "library", kind, "more")
+        Desktop.button(inset + width - more, y, more, 30.0, "chevron.right", "Все", "library", kind, "more")
     } else if !expanded && list.len() > count {
-        Desktop.button(width - 90.0, y, 122.0, 30.0, "chevron.right", "Все ${list.len()}", "filter", kind, "more")
+        Desktop.button(inset + width - more, y, more, 30.0, "chevron.right", "Все ${list.len()}", "filter", kind, "more")
     }
     let top = if has_heading { y + 45.0 } else { y }
     if kind == 7 {
         let chip_width = (width + 10.0) / across.to_f64() - 10.0
         for i in 0u64..count {
-            let x = 32.0 + (i % across).to_f64() * (chip_width + 10.0)
+            let x = inset + (i % across).to_f64() * (chip_width + 10.0)
             let dy = (i / across).to_f64() * 48.0
             Desktop.item(list[i], x, top + dy, chip_width, false, "open")
         }
@@ -136,9 +145,9 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
     }
     for i in 0u64..count {
         if rows {
-            Desktop.item(list[i], 32.0, top + i.to_f64() * 58.0, width, true, action)
+            Desktop.item(list[i], inset, top + i.to_f64() * 58.0, width, true, action)
         } else {
-            let x = 32.0 + (i % columns).to_f64() * (size + gap)
+            let x = inset + (i % columns).to_f64() * (size + gap)
             let dy = (i / columns).to_f64() * (size + 72.0)
             Desktop.item(list[i], x, top + dy, size, false, action)
         }
@@ -150,7 +159,9 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
 
 fn catalog(s: State, available: f64) needs { Desktop } {
     Desktop.begin("catalog")
-    let width = available - 64.0
+    let inset = margin(available)
+    let width = available - inset * 2.0
+    let compact = width < 570.0
     if s.page == 16 {
         let bottom = Desktop.mixer(width)
         Desktop.finish(bottom)
@@ -163,18 +174,27 @@ fn catalog(s: State, available: f64) needs { Desktop } {
     }
     let y = 16.0
     if s.filter != 0 {
-        Desktop.button(32.0, y, 142.0, 32.0, "chevron.left", "Все разделы", "filter", 0, "more")
+        Desktop.button(inset, y, 142.0, 32.0, "chevron.left", "Все разделы", "filter", 0, "more")
         y += 52.0
         y = section(s.filter, y, width, true)
     } else {
         if s.page == 0 {
-            Desktop.banner(32.0, y, width - 220.0, 204.0)
-            Desktop.quick_flow(32.0 + width - 204.0, y, 204.0)
-            Desktop.label(62.0, y + 34.0, width - 80.0, "Мой поток", 38.0, "bold")
-            Desktop.label(64.0, y + 89.0, width - 80.0, "Музыка по твоему вкусу", 15.0, "light")
-            Desktop.button(64.0, y + 133.0, 136.0, 44.0, "play.fill", "Слушать", "flow", 0, "primary")
-            Desktop.button(210.0, y + 133.0, 144.0, 44.0, "slider.horizontal.3", "Настроить", "flowOpen", 0, "account")
-            y += 234.0
+            if compact {
+                Desktop.banner(inset, y, width, 154.0)
+                Desktop.label(inset + 18.0, y + 19.0, width - 36.0, "Мой поток", 28.0, "bold")
+                Desktop.label(inset + 19.0, y + 57.0, width - 38.0, "Музыка по твоему вкусу", 14.0, "light")
+                Desktop.button(inset + 18.0, y + 96.0, 144.0, 40.0, "slider.horizontal.3", "Настроить", "flowOpen", 0, "account")
+                Desktop.button(inset + width - 72.0, y + 83.0, 54.0, 54.0, "play.fill", "Слушать", "flow", 0, "play")
+                y += 180.0
+            } else {
+                Desktop.banner(inset, y, width - 220.0, 204.0)
+                Desktop.quick_flow(inset + width - 204.0, y, 204.0)
+                Desktop.label(inset + 30.0, y + 34.0, width - 270.0, "Мой поток", 38.0, "bold")
+                Desktop.label(inset + 32.0, y + 89.0, width - 270.0, "Музыка по твоему вкусу", 15.0, "light")
+                Desktop.button(inset + 32.0, y + 133.0, 136.0, 44.0, "play.fill", "Слушать", "flow", 0, "primary")
+                Desktop.button(inset + 178.0, y + 133.0, 144.0, 44.0, "slider.horizontal.3", "Настроить", "flowOpen", 0, "account")
+                y += 234.0
+            }
             y = section(2, y, width, false)
             y = section(4, y, width, false)
             y = section(1, y, width, false)
@@ -184,21 +204,25 @@ fn catalog(s: State, available: f64) needs { Desktop } {
         } else {
             let tracks = items(1)
             if (s.page == 6 || s.page == 8) && tracks.len() > 0 {
-                Desktop.heading(32.0, y, width - 162.0)
-                Desktop.button(width - 104.0, y, 136.0, 40.0, "play.fill", "Слушать", "play", tracks[0], "primary")
+                let button = if compact { 40.0 } else { 136.0 }
+                let style = if compact { "play" } else { "primary" }
+                Desktop.heading(inset, y, width - button - 10.0)
+                Desktop.button(inset + width - button, y, button, 40.0, "play.fill", "Слушать", "play", tracks[0], style)
             } else {
-                Desktop.heading(32.0, y, width)
+                Desktop.heading(inset, y, width)
             }
-            y += 64.0
+            y += if compact { 52.0 } else { 64.0 }
             if s.page == 2 || s.page == 13 || s.page == 14 {
-                Desktop.button(32.0, y, 134.0, 36.0, "antenna.radiowaves.left.and.right", "FM-радио", "fm", 0, "account")
-                Desktop.button(176.0, y, 194.0, 36.0, "radio", "Цифровые станции", "digital", 0, "account")
+                let fm = if width < 338.0 { 82.0 } else { 134.0 }
+                let caption = if width < 338.0 { "FM" } else { "FM-радио" }
+                Desktop.button(inset, y, fm, 36.0, "antenna.radiowaves.left.and.right", caption, "fm", 0, "account")
+                Desktop.button(inset + fm + 10.0, y, 194.0, 36.0, "radio", "Цифровые станции", "digital", 0, "account")
                 y += 58.0
             }
             if s.page == 7 {
                 let total = Desktop.total()
                 let caption = if total > 0 { "Любимое · ${total}" } else { "Любимое" }
-                Desktop.button(32.0, y, 185.0, 40.0, "heart.fill", caption, "favorites", 0, "primary")
+                Desktop.button(inset, y, 185.0, 40.0, "heart.fill", caption, "favorites", 0, "primary")
                 y += 66.0
             }
             let expanded = s.page >= 2 && s.page != 7
@@ -212,7 +236,7 @@ fn catalog(s: State, available: f64) needs { Desktop } {
             }
             if s.page == 8 && Desktop.total() > 0 {
                 let total = Desktop.total()
-                Desktop.label(32.0, y, width, "В любимом · ${total}", 14.0, "muted")
+                Desktop.label(inset, y, width, "В любимом · ${total}", 14.0, "muted")
                 y += 38.0
             }
             if s.page == 9 || s.page == 10 { y = section(7, y, width, false) }
@@ -228,7 +252,7 @@ fn catalog(s: State, available: f64) needs { Desktop } {
         }
     }
     if Desktop.paging() {
-        Desktop.label(32.0, y, width, "Загрузка…", 14.0, "muted")
+        Desktop.label(inset, y, width, "Загрузка…", 14.0, "muted")
         y += 32.0
     }
     Desktop.finish(y + 20.0)
@@ -240,7 +264,9 @@ test "all eleven menu entries fit above settings" {
     assert 105.0 + 11.0 * menu_step(760.0) + 28.0 <= 760.0 - 132.0
 }
 
-test "three to seven covers fit at supported window sizes" {
+test "two to seven covers fit at supported window sizes" {
+    assert columns(320.0 - 2.0 * margin(320.0)) == 2
+    assert columns(480.0 - 2.0 * margin(480.0)) == 3
     assert columns(608.0) == 3
     assert columns(908.0) == 5
     assert columns(1230.0) == 7

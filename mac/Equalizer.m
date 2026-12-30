@@ -87,10 +87,12 @@ static NSString *Level(double gain) {
 
 double pulse_mixer(double width) {
     @autoreleasepool {
-        Label(app.document,NSMakeRect(32,16,width-110,42),@"Эквалайзер",31,@"bold");
-        app.eqLabel = Label(app.document,NSMakeRect(32,64,width-60,24),@"",15,@"muted");
+        CGFloat inset = CatalogInset(width);
+        BOOL narrow = width < 500;
+        Label(app.document,NSMakeRect(inset,16,width-62,42),@"Эквалайзер",narrow ? 24 : 31,@"bold");
+        app.eqLabel = Paragraph(app.document,NSMakeRect(inset,58,width,43),@"",narrow ? 14 : 15);
         [app updateEQStatus];
-        app.eqSwitch = [[NSSwitch alloc] initWithFrame:NSMakeRect(width-20,28,52,30)];
+        app.eqSwitch = [[NSSwitch alloc] initWithFrame:NSMakeRect(inset+width-52,20,52,30)];
         app.eqSwitch.target = app;
         app.eqSwitch.action = @selector(eqSwitchChanged:);
         app.eqSwitch.state = app.eqEnabled;
@@ -98,18 +100,18 @@ double pulse_mixer(double width) {
         [app.document addSubview:app.eqSwitch];
         NSMutableArray *buttons = [NSMutableArray new];
         NSArray *presets = Presets();
-        NSUInteger columns = width > 950 ? 8 : 4;
+        NSUInteger columns = width > 1000 ? 8 : narrow ? 2 : 4;
         CGFloat chip = floor((width+8)/columns)-8;
         for (NSUInteger i = 0; i < presets.count; i++) {
             BOOL selected = [app.gains isEqual:presets[i][1]];
-            ActionButton *b = Button(app.document,NSMakeRect(32+(i%columns)*(chip+8),106+44*(i/columns),chip,36),
+            ActionButton *b = Button(app.document,NSMakeRect(inset+(i%columns)*(chip+8),106+44*(i/columns),chip,36),
                 @"",presets[i][0],@"",i,selected ? @"primary" : @"account");
             b.action = @selector(eqPreset:);
             [buttons addObject:b];
         }
         app.eqButtons = buttons;
-        CGFloat y = columns == 8 ? 166 : 210;
-        Canvas *board = Panel(app.document,NSMakeRect(32,y,width,316),0x132a20);
+        CGFloat y = 122 + 44 * ((presets.count + columns - 1) / columns);
+        Canvas *board = Panel(app.document,NSMakeRect(inset,y,width,316),0x132a20);
         board.layer.cornerRadius = 20;
         NSArray *hz = @[@"60 Гц",@"160 Гц",@"500 Гц",@"1,5 кГц",@"4,5 кГц",@"12 кГц"];
         NSArray *names = @[@"Бас",@"Низкие",@"Середина",@"Вокал",@"Чёткость",@"Высокие"];
@@ -117,9 +119,11 @@ double pulse_mixer(double width) {
         for (NSInteger i=0; i<5; i++)
             Panel(board, NSMakeRect(20,54+44*i,width-40,1), i == 2 ? 0x417456 : 0x213f30);
         for (NSInteger i=0; i<6; i++) {
-            CGFloat center = (i+.5)*width/6;
+            CGFloat band = width / 6;
+            CGFloat center = (i+.5)*band;
+            CGFloat left = floor(i*band), span = floor((i+1)*band)-left;
             double gain = [app.gains[i] doubleValue];
-            NSTextField *level = Label(board,NSMakeRect(center-44,18,88,22),Level(gain),15,@"title");
+            NSTextField *level = Label(board,NSMakeRect(left,18,span,22),Level(gain),width < 380 ? 10 : narrow ? 12 : 15,@"title");
             level.textColor = Color(0x8bf6ad);
             level.alignment = NSTextAlignmentCenter;
             [levels addObject:level];
@@ -131,11 +135,14 @@ double pulse_mixer(double width) {
             slider.accessibilityLabel = [NSString stringWithFormat:@"%@, %@",names[i],hz[i]];
             slider.trackFillColor = Color(0x78ed9c);
             [board addSubview:slider];
-            Label(board,NSMakeRect(center-47,250,94,22),hz[i],14,@"title").alignment = NSTextAlignmentCenter;
-            Label(board,NSMakeRect(center-47,274,94,22),names[i],13,@"muted").alignment = NSTextAlignmentCenter;
+            slider.toolTip = slider.accessibilityLabel;
+            NSArray *shortNames = @[@"Бас",@"Низ",@"Сер.",@"Вокал",@"Чётк.",@"Верх"];
+            Label(board,NSMakeRect(left,250,span,22),hz[i],narrow ? 10 : 14,@"title").alignment = NSTextAlignmentCenter;
+            Label(board,NSMakeRect(left,274,span,22),width < 420 ? shortNames[i] : names[i],
+                narrow ? 11 : 13,@"muted").alignment = NSTextAlignmentCenter;
         }
         app.eqLevels = levels;
-        Label(app.document,NSMakeRect(32,y+335,width,22),@"Только в Пульсе. Выбери «Ровно», чтобы сбросить все полосы.",14,@"muted");
+        Paragraph(app.document,NSMakeRect(inset,y+335,width,44),@"Только в Пульсе. Выбери «Ровно», чтобы сбросить все полосы.",14);
         return y + 390;
     }
 }

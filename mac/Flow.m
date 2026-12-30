@@ -67,15 +67,17 @@
 @end
 
 static double Options(NSView *body, NSArray *options, BOOL language, CGFloat y, CGFloat width) {
-    Label(body, NSMakeRect(32,y,width,24), language ? @"Язык" : @"Жанры", 17, @"title");
-    CGFloat x = 32;
+    CGFloat inset = (NSWidth(body.bounds) - width) / 2;
+    Label(body, NSMakeRect(inset,y,width,24), language ? @"Язык" : @"Жанры", 17, @"title");
+    CGFloat x = inset;
     y += 32;
     for (NSUInteger i = 0; i < options.count; i++) {
         NSDictionary *option = options[i];
         if ([option[@"language"] boolValue] != language) continue;
         NSString *title = option[@"name"];
         CGFloat size = ceil([title sizeWithAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:15 weight:NSFontWeightSemibold]}].width) + 35;
-        if (x + size > width + 32) { x = 32; y += 42; }
+        size = MIN(size,width);
+        if (x + size > width + inset) { x = inset; y += 42; }
         BOOL selected = [option[@"selected"] boolValue];
         NSButton *chip = Button(body, NSMakeRect(x,y,size,34), @"", title, @"flowChoice", i,
             selected ? @"primary" : @"account");
@@ -151,7 +153,8 @@ void pulse_quick_flow(double x, double y, double size) {
     }
     if ([command isEqual:@"flowOpen"]) {
         if (!self.flowPanel) {
-            NSRect frame = NSMakeRect(0,0,MIN(760,NSWidth(self.root.bounds)-60),MIN(700,NSHeight(self.root.bounds)-75));
+            CGFloat gap = NSWidth(self.root.bounds) < 510 ? 16 : 60;
+            NSRect frame = NSMakeRect(0,0,MIN(760,NSWidth(self.root.bounds)-gap),MIN(700,NSHeight(self.root.bounds)-75));
             self.flowPanel = [[FlowPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
                 backing:NSBackingStoreBuffered defer:NO];
             self.flowPanel.title = @"Мой поток";
@@ -198,32 +201,35 @@ void pulse_quick_flow(double x, double y, double size) {
     footer.subviews = @[];
     NSView *body = scroll.documentView;
     body.subviews = @[];
-    CGFloat width = NSWidth(scroll.bounds) - 64;
+    BOOL narrow = NSWidth(scroll.bounds) < 490;
+    CGFloat inset = narrow ? 14 : 32;
+    CGFloat width = NSWidth(scroll.bounds) - 2*inset;
     NSDictionary *state = self.flowSettings;
-    Label(body, NSMakeRect(32,18,width-50,38), @"Настроить поток", 27, @"bold");
-    Button(body,NSMakeRect(width-4,17,36,36),@"xmark",@"Закрыть",@"flowClose",0,@"icon");
-    Label(body,NSMakeRect(32,60,width,22),self.flowError ?: @"Выбери настроение, популярность и стиль музыки",14,@"muted");
+    Label(body, NSMakeRect(inset,18,width-50,38), @"Настроить поток", narrow ? 21 : 27, @"bold");
+    Button(body,NSMakeRect(inset+width-36,17,36,36),@"xmark",@"Закрыть",@"flowClose",0,@"icon");
+    Paragraph(body,NSMakeRect(inset,55,width,42),self.flowError ?: @"Выбери настроение, популярность и стиль музыки",14);
     if (!state) {
-        if (self.flowError) Button(body,NSMakeRect(32,110,180,40),@"arrow.clockwise",@"Повторить",@"flowOpen",0,@"account");
-        else Label(body,NSMakeRect(32,110,width,24),@"Загружаем настройки…",16,@"title");
+        if (self.flowError) Button(body,NSMakeRect(inset,110,180,40),@"arrow.clockwise",@"Повторить",@"flowOpen",0,@"account");
+        else Label(body,NSMakeRect(inset,110,width,24),@"Загружаем настройки…",16,@"title");
         return;
     }
-    if ([state[@"pad"] boolValue]) Pad(body, NSMakeRect(32,98,width,166),state);
-    else Label(body, NSMakeRect(32,146,width,22), @"Поле настроения сейчас недоступно", 15, @"muted");
-    Label(body, NSMakeRect(32,283,width,22), @"Популярность", 17, @"title");
-    Popularity(body, NSMakeRect(32,310,width,24),state);
+    if ([state[@"pad"] boolValue]) Pad(body, NSMakeRect(inset,98,width,166),state);
+    else Label(body, NSMakeRect(inset,146,width,22), @"Поле настроения сейчас недоступно", 15, @"muted");
+    Label(body, NSMakeRect(inset,283,width,22), @"Популярность", 17, @"title");
+    Popularity(body, NSMakeRect(inset,310,width,24),state);
     CGFloat y = 352;
     if ([state[@"expand"] boolValue]) {
-        Button(body, NSMakeRect(32,y,width,45), @"music.note.list", @"Выбрать жанры и язык", @"flowExpand", 0, @"account");
+        Button(body, NSMakeRect(inset,y,width,45), @"music.note.list", @"Выбрать жанры и язык", @"flowExpand", 0, @"account");
         y += 65;
     } else {
         y = Options(body,state[@"options"], NO, y, width);
         y = Options(body,state[@"options"], YES, y, width);
     }
     BOOL modal = [state[@"modal"] boolValue];
-    Button(footer, NSMakeRect(32,16,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
-    Button(footer, NSMakeRect(208,16,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
+    CGFloat reset = narrow ? 44 : 165;
+    Button(footer, NSMakeRect(inset,16,reset,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, narrow ? @"icon" : @"account");
+    Button(footer, NSMakeRect(inset+reset+11,16,width-reset-11,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
         modal ? @"flowApply" : @"flow", 0, @"primary").enabled = !self.flowError;
-    body.frame = NSMakeRect(0,0,width+64,MAX(y,NSHeight(scroll.bounds)));
+    body.frame = NSMakeRect(0,0,NSWidth(scroll.bounds),MAX(y,NSHeight(scroll.bounds)));
 }
 @end

@@ -75,6 +75,15 @@ NSTextField *Label(NSView *parent, NSRect frame, NSString *title, CGFloat size, 
     return label;
 }
 
+NSTextField *Paragraph(NSView *parent, NSRect frame, NSString *title, CGFloat size) {
+    NSTextField *label = Label(parent, frame, title, size, @"muted");
+    label.cell.usesSingleLineMode = NO;
+    label.maximumNumberOfLines = 0;
+    label.lineBreakMode = NSLineBreakByWordWrapping;
+    label.cell.wraps = YES;
+    return label;
+}
+
 ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style) {
     ActionButton *b = [[ActionButton alloc] initWithFrame:NSIntegralRect(rect)];
     b.bordered = NO;
@@ -371,7 +380,7 @@ void pulse_banner(double x, double y, double w, double h) {
 }
 void pulse_heading(double x, double y, double w) {
     @autoreleasepool {
-        Label(app.surface, NSMakeRect(x,y,w-(app.detailLike ? 52 : 0),42), app.route[@"title"], 31, @"bold");
+        Label(app.surface, NSMakeRect(x,y,w-(app.detailLike ? 52 : 0),42), app.route[@"title"], w < 480 ? 24 : 31, @"bold");
         if (app.detailLike) Button(app.surface, NSMakeRect(x+w-46,y,40,40),
             app.detailLike == 2 ? @"heart.fill" : @"heart", app.detailLike == 2 ? @"Убрать из любимого" : @"В любимое",
             @"likeDetail", 0, @"icon");
@@ -397,11 +406,12 @@ static void DrawItem(NSView *parent, NSUInteger index, CGFloat x, CGFloat y, CGF
             image.image = Symbol(kind == 6 ? @"radio" : @"music.note.list", 32);
             image.contentTintColor = Color(0x7deaa9);
         }
-        CGFloat tx = row ? x+61 : x, ty = row ? y+1 : y+size+11;
-        CGFloat textWidth = row ? width-202 : width;
+        BOOL narrow = row && width < 440;
+        CGFloat tx = row ? x + (narrow ? 53 : 61) : x, ty = row ? y+1 : y+size+11;
+        CGFloat textWidth = row ? width - (narrow ? 124 : 202) : width;
         Label(parent, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
         Label(parent, NSMakeRect(tx,ty+22,textWidth,19), subtitle, 13, @"muted");
-        if (row) Label(parent, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
+        if (row && !narrow) Label(parent, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
         Button(parent, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
             [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
         if (row && ![command isEqual:@"playRecent"]) {
@@ -456,7 +466,7 @@ void pulse_tracks(double y, double width, const void *action, size_t length) {
         NSMutableArray *indices = [NSMutableArray new];
         for (NSUInteger i = 0; i < app.entries.count; i++)
             if ([app.entries[i][@"kind"] integerValue] == 1) [indices addObject:@(i)];
-        TrackList *list = [[TrackList alloc] initWithFrame:NSMakeRect(28,y-4,width+8,indices.count*58)];
+        TrackList *list = [[TrackList alloc] initWithFrame:NSMakeRect(CatalogInset(width)-4,y-4,width+8,indices.count*58)];
         list.indices = indices;
         list.command = Text(action,length);
         list.visibleRows = [NSMutableDictionary new];
@@ -492,7 +502,7 @@ void pulse_tracks(double y, double width, const void *action, size_t length) {
 
 void pulse_shelf(uint64_t kind, double y, double width, double size, double gap, const void *action, size_t length) {
     @autoreleasepool {
-        Shelf *shelf = [[Shelf alloc] initWithFrame:NSMakeRect(28,y-4,width+8,size+76)];
+        Shelf *shelf = [[Shelf alloc] initWithFrame:NSMakeRect(CatalogInset(width)-4,y-4,width+8,size+76)];
         shelf.drawsBackground = NO;
         shelf.hasHorizontalScroller = YES;
         shelf.scrollerStyle = NSScrollerStyleOverlay;
@@ -516,41 +526,45 @@ void pulse_shelf(uint64_t kind, double y, double width, double size, double gap,
 
 double pulse_notices(double width) {
     @autoreleasepool {
-        Label(app.document, NSMakeRect(32,16,width,42), @"Уведомления", 31, @"bold");
+        CGFloat inset = CatalogInset(width);
+        BOOL narrow = width < 480;
+        Label(app.document, NSMakeRect(inset,16,width,42), @"Уведомления", narrow ? 24 : 31, @"bold");
         NSArray *labels = @[@"Все", @"Музыка", @"Подкасты", @"Книги", @"Профили"];
-        CGFloat x = 32;
+        CGFloat x = inset, y = narrow ? 60 : 73;
         for (NSUInteger i = 0; i < labels.count; i++) {
-            CGFloat w = (CGFloat[]){76,108,124,94,116}[i];
-            Button(app.document, NSMakeRect(x,73,w,36), @"", labels[i], @"noticeTab", i,
+            CGFloat w = narrow ? (CGFloat[]){56,92,112,80,104}[i] : (CGFloat[]){76,108,124,94,116}[i];
+            if (x + w > inset + width) { x = inset; y += 44; }
+            Button(app.document, NSMakeRect(x,y,w,36), @"", labels[i], @"noticeTab", i,
                 app.notificationTab == i ? @"primary" : @"account");
             x += w + 9;
         }
-        CGFloat y = 132;
+        y += 59;
         NSString *group = @"";
         for (NSUInteger i = 0; i < app.entries.count; i++) {
             NSDictionary *row = app.entries[i];
             if ([row[@"group"] length] && ![row[@"group"] isEqual:group]) {
                 group = row[@"group"];
-                Label(app.document, NSMakeRect(32,y+8,width,30), group, 21, @"bold");
+                Label(app.document, NSMakeRect(inset,y+8,width,30), group, 21, @"bold");
                 y += 52;
             }
-            Panel(app.document, NSMakeRect(32,y,width,1), 0x20382c);
-            NSImageView *cover = Art(app.document, NSMakeRect(32,y+14,48,48), 9);
+            Panel(app.document, NSMakeRect(inset,y,width,1), 0x20382c);
+            NSImageView *cover = Art(app.document, NSMakeRect(inset,y+14,48,48), 9);
             LoadArt(cover, row[@"image"]);
             if (![row[@"image"] length]) {
                 cover.image = Symbol(@"bell.fill", 22);
                 cover.imageScaling = NSImageScaleProportionallyDown;
                 cover.contentTintColor = Color(0x85ecab);
             }
-            Label(app.document, NSMakeRect(96,y+15,width-245,22), row[@"title"], 16, @"title");
-            Label(app.document, NSMakeRect(96,y+39,width-245,20), row[@"subtitle"], 14, @"muted");
-            Label(app.document, NSMakeRect(width-139,y+28,76,20), row[@"age"], 13, @"muted");
-            Button(app.document, NSMakeRect(28,y+3,width-92,70), @"", row[@"title"], @"open", i, @"overlay");
+            CGFloat textWidth = width - (narrow ? 143 : 245);
+            Label(app.document, NSMakeRect(inset+58,y+15,textWidth,22), row[@"title"], narrow ? 14 : 16, @"title");
+            Label(app.document, NSMakeRect(inset+58,y+39,textWidth,20), row[@"subtitle"], narrow ? 12 : 14, @"muted");
+            if (!narrow) Label(app.document, NSMakeRect(inset+width-171,y+28,76,20), row[@"age"], 13, @"muted");
+            Button(app.document, NSMakeRect(inset-4,y+3,width-78,70), @"", row[@"title"], @"open", i, @"overlay").toolTip = row[@"age"];
             NSInteger like = [row[@"like"] integerValue];
-            if (like) Button(app.document, NSMakeRect(width-47,y+19,36,36),
+            if (like) Button(app.document, NSMakeRect(inset+width-79,y+19,36,36),
                 like == 2 ? @"heart.fill" : @"heart", like == 2 ? @"Убрать из любимого" : @"В любимое", @"like", i, @"icon");
             BOOL track = [row[@"playable"] boolValue] || [row[@"kind"] integerValue] == 1;
-            Button(app.document, NSMakeRect(width-5,y+19,36,36), track ? @"play.fill" : @"chevron.right",
+            Button(app.document, NSMakeRect(inset+width-37,y+19,36,36), track ? @"play.fill" : @"chevron.right",
                 track ? @"Слушать" : @"Открыть", track ? @"play" : @"open", i, @"icon");
             y += 76;
         }
@@ -569,11 +583,19 @@ void pulse_finish(double height) {
                 page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
                 page == 12 ? (app.signedIn ? @"В этом разделе пока нет уведомлений" : @"Войди в Звук, чтобы увидеть уведомления") :
                 page == 1 ? @"По этому запросу ничего не найдено" : @"В этом разделе пока нет записей");
-            Label(app.document, NSMakeRect(32,height,width-64,26),message,16,@"muted");
-            if (app.errorText) Button(app.document, NSMakeRect(32,height+44,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");
-            if (!app.loading && (!app.signedIn || app.challengeView) && page != 5)
-                Button(app.document, NSMakeRect(app.errorText ? 196 : 32,height+44,195,40),@"person.crop.circle",app.challengeView ? @"Пройти проверку" : @"Войти",@"login",0,@"account");
-            height += 120;
+            CGFloat inset = width < 620 ? 16 : 32;
+            CGFloat span = width - 2*inset;
+            NSTextField *text = Paragraph(app.document, NSMakeRect(inset,height,span,60), message, 16);
+            CGFloat lines = ceil([text.cell cellSizeForBounds:NSMakeRect(0,0,span,CGFLOAT_MAX)].height);
+            text.frame = NSMakeRect(inset,height,span,lines);
+            height += lines + 18;
+            if (app.errorText) Button(app.document, NSMakeRect(inset,height,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");
+            if (!app.loading && (!app.signedIn || app.challengeView) && page != 5) {
+                if (app.errorText && span < 359) height += 48;
+                CGFloat x = inset + (app.errorText && span >= 359 ? 164 : 0);
+                Button(app.document, NSMakeRect(x,height,195,40),@"person.crop.circle",app.challengeView ? @"Пройти проверку" : @"Войти",@"login",0,@"account");
+            }
+            height += 76;
         }
         app.document.frame = NSMakeRect(0,0,width,MAX(height,app.scroll.bounds.size.height));
         if (app.scrollTop) { [app.document scrollPoint:NSZeroPoint]; app.scrollTop = NO; }

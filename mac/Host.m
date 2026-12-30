@@ -298,6 +298,7 @@ uint64_t pulse_event(void *dest, size_t capacity) {
 }
 uint64_t pulse_argument(void) { return app.argument; }
 double pulse_width(void) { return app.root.bounds.size.width; }
+double pulse_content_width(void) { return NSWidth(app.scroll.bounds); }
 double pulse_height(void) { return app.root.bounds.size.height; }
 uint64_t pulse_status(void) { return app.audio != nil; }
 uint64_t pulse_total(void) { return app.favoritesTotal; }

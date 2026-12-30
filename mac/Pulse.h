@@ -123,7 +123,9 @@ extern Pulse *app;
 static inline NSString *Text(const void *p, size_t n) {
     return [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"";
 }
+static inline CGFloat CatalogInset(CGFloat width) { return (NSWidth(app.scroll.bounds) - width) / 2; }
 NSColor *Color(unsigned hex);
+NSTextField *Paragraph(NSView *parent, NSRect frame, NSString *title, CGFloat size);
 NSImage *Symbol(NSString *name, CGFloat size);
 Canvas *Panel(NSView *parent, NSRect bounds, unsigned hex);
 ActionButton *Button(NSView *parent, NSRect frame, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style);
