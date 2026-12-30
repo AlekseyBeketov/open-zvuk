@@ -1,0 +1,32 @@
+<!doctype html><meta charset="UTF-8"><a href="/radio">Радио</a>
+<div data-entity-id="10"><button class="PlayButton_button"></button><a href="/track/10">Fixture one</a></div>
+<div data-entity-id="11"><button class="PlayButton_button"></button><a href="/track/11">Fixture two</a></div>
+<div class="styles_playerContainer"><div class="styles_controls">
+    <button data-step="previous"></button><button></button><button data-step="next"></button>
+</div></div>
+<script>
+// Twelve seconds of local PCM silence, played by a detached HTMLAudioElement.
+const bytes = new Uint8Array(44 + 12 * 8000 * 2);
+const wav = new DataView(bytes.buffer);
+function ascii(position, text) {
+    bytes.set(new TextEncoder().encode(text), position);
+}
+ascii(0, "RIFF");
+wav.setUint32(4, bytes.length - 8, true);
+ascii(8, "WAVEfmt ");
+wav.setUint32(16, 16, true);
+wav.setUint16(20, 1, true);
+wav.setUint16(22, 1, true);
+wav.setUint32(24, 8000, true);
+wav.setUint32(28, 16000, true);
+wav.setUint16(32, 2, true);
+wav.setUint16(34, 16, true);
+ascii(36, "data");
+wav.setUint32(40, bytes.length - 44, true);
+const audio = new Audio(URL.createObjectURL(new Blob([bytes], {type: "audio/wav"})));
+document.querySelector(".PlayButton_button").onclick = () => audio.play();
+document.body.dataset.steps = "";
+document.querySelectorAll("button[data-step]").forEach(button => {
+    button.onclick = () => document.body.dataset.steps += button.dataset.step;
+});
+</script>

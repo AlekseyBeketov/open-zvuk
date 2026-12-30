@@ -1,0 +1,395 @@
+#import "Pulse.h"
+#import <ImageIO/ImageIO.h>
+
+NSColor *Color(unsigned hex) {
+    return [NSColor colorWithSRGBRed:((hex >> 16) & 255) / 255.0 green:((hex >> 8) & 255) / 255.0
+        blue:(hex & 255) / 255.0 alpha:1];
+}
+NSImage *Symbol(NSString *name, CGFloat size) {
+    NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+    return [image imageWithSymbolConfiguration:
+        [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium]];
+}
+
+@implementation Canvas
+- (BOOL)isFlipped { return YES; }
+@end
+
+@implementation ActionButton
+- (void)updateTrackingAreas {
+    if (self.tracking) [self removeTrackingArea:self.tracking];
+    self.tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+        owner:self userInfo:nil];
+    [self addTrackingArea:self.tracking];
+    [super updateTrackingAreas];
+}
+- (void)mouseEntered:(NSEvent *)event {
+    if (self.enabled) self.layer.backgroundColor = self.overColor.CGColor;
+}
+- (void)mouseExited:(NSEvent *)event { self.layer.backgroundColor = self.restColor.CGColor; }
+- (void)resetCursorRects {
+    if (self.enabled) [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor];
+}
+@end
+
+Canvas *Panel(NSView *parent, NSRect bounds, unsigned hex) {
+    Canvas *view = [[Canvas alloc] initWithFrame:bounds];
+    view.wantsLayer = YES;
+    view.layer.backgroundColor = Color(hex).CGColor;
+    [parent addSubview:view];
+    return view;
+}
+
+NSTextField *Label(NSView *parent, NSRect frame, NSString *title, CGFloat size, NSString *style) {
+    NSTextField *label = [NSTextField labelWithString:title ?: @""];
+    label.frame = NSIntegralRect(frame);
+    label.maximumNumberOfLines = 1;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.cell.usesSingleLineMode = YES;
+    CGFloat weight = [style isEqual:@"bold"] ? NSFontWeightBold :
+        ([style isEqual:@"cap"] || [style isEqual:@"title"]) ? NSFontWeightSemibold : NSFontWeightRegular;
+    label.font = [NSFont systemFontOfSize:size weight:weight];
+    label.textColor = [style isEqual:@"muted"] || [style isEqual:@"cap"] ? Color(0xa3b8ad) :
+                      [style isEqual:@"light"] ? Color(0xdbf8e6) : Color(0xf5fbf7);
+    [parent addSubview:label];
+    return label;
+}
+
+ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style) {
+    ActionButton *b = [[ActionButton alloc] initWithFrame:NSIntegralRect(rect)];
+    b.bordered = NO;
+    b.wantsLayer = YES;
+    b.target = app;
+    b.action = @selector(clicked:);
+    b.command = command;
+    b.tag = tag;
+    b.accessibilityLabel = title;
+    b.toolTip = title;
+    BOOL nav = [style isEqual:@"nav"] || [style isEqual:@"active"];
+    BOOL more = [style isEqual:@"more"];
+    BOOL bright = [style isEqual:@"play"] || [style isEqual:@"primary"];
+    BOOL icon = [style isEqual:@"icon"] || [style isEqual:@"play"] || [style isEqual:@"logo"] || [style isEqual:@"bookmark"];
+    BOOL overlay = [style isEqual:@"overlay"];
+    b.restColor = NSColor.clearColor;
+    if ([style isEqual:@"active"]) b.restColor = Color(0x183f2c);
+    if ([style isEqual:@"account"]) b.restColor = Color(0x20332b);
+    if ([style isEqual:@"logo"]) b.restColor = Color(0x0b9650);
+    if ([style isEqual:@"bookmark"]) b.restColor = [NSColor.blackColor colorWithAlphaComponent:.56];
+    if (bright) b.restColor = Color(0x8bf6ad);
+    b.overColor = bright ? Color(0xbafacf) : [style isEqual:@"bookmark"] ? Color(0x0b7446) :
+        [NSColor.whiteColor colorWithAlphaComponent:overlay ? .075 : .13];
+    b.layer.backgroundColor = b.restColor.CGColor;
+    b.layer.cornerRadius = bright || [style isEqual:@"account"] || [style isEqual:@"bookmark"] ? rect.size.height / 2 : 11;
+    b.layer.cornerCurve = kCACornerCurveContinuous;
+    if (bright) b.layer.cornerCurve = kCACornerCurveCircular;
+    b.font = [NSFont systemFontOfSize:nav ? 14 : bright ? 15 : 13 weight:NSFontWeightSemibold];
+    b.imageHugsTitle = !nav;
+    b.cell.wraps = NO;
+    b.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSColor *ink = bright ? Color(0x092314) : more || [style isEqual:@"active"] ? Color(0x85ecab) :
+                   [style isEqual:@"nav"] ? Color(0xc0d3ca) : NSColor.whiteColor;
+    b.contentTintColor = ink;
+    b.title = @"";
+    if (symbol.length) {
+        b.image = Symbol(symbol, more ? 11 : [style isEqual:@"logo"] ? 22 : [style isEqual:@"bookmark"] ? 13 : 16);
+        b.imagePosition = icon ? NSImageOnly : more ? NSImageRight : NSImageLeft;
+    }
+    if (!icon && !overlay) {
+        b.title = [NSString stringWithFormat:more ? @"%@  " : nav ? @" %@" : @"  %@", title];
+        if (nav) {
+            b.alignment = NSTextAlignmentLeft;
+            NSImage *padded = [[NSImage alloc] initWithSize:NSMakeSize(38, 23)];
+            NSImage *glyph = b.image;
+            [padded lockFocus];
+            [glyph drawAtPoint:NSMakePoint(22 - glyph.size.width/2, (23-glyph.size.height)/2)
+                fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+            [padded unlockFocus];
+            padded.template = YES;
+            b.image = padded;
+        }
+    }
+    [parent addSubview:b];
+    return b;
+}
+
+@interface Wave : NSView
+@end
+
+@implementation Wave
+- (void)drawRect:(NSRect)dirty {
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    NSGradient *bg = [[NSGradient alloc] initWithColors:@[Color(0x0b3529), Color(0x065137), Color(0x08633e), Color(0x0b594a)]];
+    [bg drawInRect:self.bounds angle:8];
+    NSGradient *flare = [[NSGradient alloc] initWithStartingColor:[Color(0x40b879) colorWithAlphaComponent:.85]
+        endingColor:[Color(0x1d8e50) colorWithAlphaComponent:0]];
+    [flare drawFromCenter:NSMakePoint(w * .77, 0) radius:0 toCenter:NSMakePoint(w * .76, 15) radius:w * .46 options:0];
+    for (int band = 0; band < 3; band++) {
+        NSColor *a = Color((unsigned[]){0x57fcd8,0x26d475,0x2bf185}[band]);
+        NSColor *b = Color((unsigned[]){0x00a896,0x85f865,0xe1ff9f}[band]);
+        for (int i = 0; i < 106; i++) {
+            double t = i / 105.0;
+            NSBezierPath *path = [NSBezierPath bezierPath];
+            [path moveToPoint:NSMakePoint(.16*w, -70)];
+            [path curveToPoint:NSMakePoint(.66*w, h*(.42+.44*t-.16*band))
+                controlPoint1:NSMakePoint(.44*w, -45 + 110*t)
+                controlPoint2:NSMakePoint(.49*w, h*(1.55-t*.92-band*.29))];
+            [path curveToPoint:NSMakePoint(w*1.08, h*(1.26-.78*t+.25*band))
+                controlPoint1:NSMakePoint(.81*w, h*(-.48+.92*t+.18*band))
+                controlPoint2:NSMakePoint(.87*w, h*(1.26+.56*t-.52*band))];
+            CGFloat alpha = .12 + .72 * pow(t, 6);
+            [[[a blendedColorWithFraction:t ofColor:b] colorWithAlphaComponent:alpha] setStroke];
+            path.lineWidth = i == 105 ? 1.6 : .88;
+            [path stroke];
+        }
+    }
+    NSGradient *shade = [[NSGradient alloc] initWithStartingColor:Color(0x103e2e)
+        endingColor:[Color(0x103e2e) colorWithAlphaComponent:0]];
+    [shade drawInRect:NSMakeRect(0,0,w*.51,h) angle:0];
+}
+@end
+
+@interface CoverView : NSImageView
+@property(copy) NSString *source;
+@end
+@implementation CoverView
+@end
+
+NSImageView *Art(NSView *parent, NSRect frame, CGFloat corner) {
+    CoverView *view = [[CoverView alloc] initWithFrame:NSIntegralRect(frame)];
+    view.wantsLayer = YES;
+    view.layer.backgroundColor = Color(0x1d2b24).CGColor;
+    view.layer.cornerRadius = corner;
+    view.layer.masksToBounds = YES;
+    view.imageScaling = NSImageScaleAxesIndependently;
+    [parent addSubview:view];
+    return view;
+}
+
+@interface Artwork : NSObject <NSURLSessionTaskDelegate>
+@property(strong) NSURLSession *session;
+@property(strong) NSCache *cache;
+@property(strong) NSMutableDictionary<NSString *, NSHashTable<CoverView *> *> *pending;
+@end
+@implementation Artwork
+- (instancetype)init {
+    if ((self = [super init])) {
+        _pending = [NSMutableDictionary new];
+        _cache = [NSCache new];
+        _cache.totalCostLimit = 44 * 1024 * 1024;
+        NSURLSessionConfiguration *config = NSURLSessionConfiguration.defaultSessionConfiguration;
+        config.HTTPShouldSetCookies = NO;
+        config.HTTPCookieStorage = nil;
+        config.requestCachePolicy = NSURLRequestReturnCacheDataElseLoad;
+        _session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:nil];
+    }
+    return self;
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
+    completionHandler:(void (^)(NSURLRequest *))completionHandler { completionHandler(nil); }
+
+- (void)load:(CoverView *)view source:(NSString *)source {
+    if (!view || [view.source isEqual:source]) return;
+    view.source = source;
+    view.image = nil;
+    NSURL *url = [NSURL URLWithString:source];
+    BOOL album = [url.host isEqual:@"cdn-image.zvuk.com"] && [url.path isEqual:@"/pic"];
+    BOOL station = [url.host isEqual:@"cdn-new.zvuk.com"] && [url.path isEqual:@"/desktop-data/_next/image"];
+    if (![url.scheme isEqual:@"https"] || !(album || station) ||
+        url.user || url.password || url.port || source.length > 1024) return;
+    NSImage *cached = [self.cache objectForKey:source];
+    if (cached) { view.image = cached; return; }
+    if (self.pending[source]) { [self.pending[source] addObject:view]; return; }
+    self.pending[source] = NSHashTable.weakObjectsHashTable;
+    [self.pending[source] addObject:view];
+    [[self.session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *res, NSError *error) {
+        CGImageRef image = NULL;
+        if (!error && [res.MIMEType hasPrefix:@"image/"] && data.length <= 8 * 1024 * 1024) {
+            CGImageSourceRef decoder = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+            if (decoder) {
+                NSDictionary *options = @{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
+                    (id)kCGImageSourceShouldCacheImmediately:@YES, (id)kCGImageSourceThumbnailMaxPixelSize:@400};
+                image = CGImageSourceCreateThumbnailAtIndex(decoder, 0, (__bridge CFDictionaryRef)options);
+                CFRelease(decoder);
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (image) {
+                NSImage *art = [[NSImage alloc] initWithCGImage:image size:NSZeroSize];
+                [self.cache setObject:art forKey:source cost:CGImageGetBytesPerRow(image)*CGImageGetHeight(image)];
+                for (CoverView *target in self.pending[source]) {
+                    if ([target.source isEqual:source]) target.image = art;
+                }
+                CGImageRelease(image);
+            }
+            [self.pending removeObjectForKey:source];
+        });
+    }] resume];
+}
+@end
+
+void LoadArt(NSImageView *view, NSString *url) {
+    static Artwork *art;
+    if (!art) art = [Artwork new];
+    [art load:(CoverView *)view source:url ?: @""];
+}
+
+static NSString *Clock(double time) {
+    NSInteger seconds = floor(time);
+    return [NSString stringWithFormat:@"%ld:%02ld", seconds / 60, seconds % 60];
+}
+
+@implementation Pulse (Views)
+- (void)updateTransport {
+    NSDictionary *state = self.playback;
+    BOOL playing = [state[@"playing"] boolValue];
+    NSString *title = [state[@"title"] length] ? state[@"title"] : self.selected[@"title"] ?: @"Мой поток";
+    NSString *artist = [state[@"artist"] length] ? state[@"artist"] : self.selected[@"subtitle"] ?: @"Звук";
+    NSString *image = [state[@"image"] length] ? state[@"image"] : self.selected[@"image"];
+    if (self.waitingForPlayer && !state) artist = @"Подключаемся…";
+    self.trackTitle.stringValue = self.miniTitle.stringValue = title;
+    self.artist.stringValue = self.miniArtist.stringValue = artist;
+    self.toggle.image = self.miniToggle.image = Symbol(playing ? @"pause.fill" : @"play.fill", 18);
+    self.toggle.accessibilityLabel = playing ? @"Пауза" : @"Воспроизвести";
+    self.miniToggle.accessibilityLabel = self.toggle.accessibilityLabel;
+    self.mute.image = Symbol(state && [state[@"volume"] doubleValue] == 0 ? @"speaker.slash.fill" : @"speaker.wave.2.fill", 16);
+    if (image.length) {
+        LoadArt(self.cover, image);
+        LoadArt(self.miniCover, image);
+    } else {
+        LoadArt(self.cover, nil);
+        LoadArt(self.miniCover, nil);
+        self.cover.image = self.miniCover.image = NSApp.applicationIconImage;
+    }
+    double position = [state[@"time"] doubleValue], duration = [state[@"duration"] doubleValue];
+    self.elapsed.stringValue = Clock(position);
+    self.length.stringValue = duration ? Clock(duration) : @"–:––";
+    self.progress.enabled = duration > 0;
+    self.progress.doubleValue = duration ? position/duration : 0;
+    self.volume.enabled = self.mute.enabled = state != nil;
+    self.volume.doubleValue = state ? [state[@"volume"] doubleValue] : .75;
+    for (ActionButton *button in self.player.subviews) {
+        if ([button isKindOfClass:ActionButton.class] && ( [button.command isEqual:@"previous"] || [button.command isEqual:@"next"])) {
+            button.enabled = self.audio != nil;
+        }
+    }
+}
+@end
+
+static NSSlider *Slider(NSRect rect, NSString *title) {
+    NSSlider *slider = [NSSlider sliderWithValue:0 minValue:0 maxValue:1 target:app action:@selector(sliderChanged:)];
+    slider.frame = rect;
+    slider.controlSize = NSControlSizeSmall;
+    slider.trackFillColor = Color(0x60dc8d);
+    slider.continuous = NO;
+    slider.accessibilityLabel = title;
+    [app.player addSubview:slider];
+    return slider;
+}
+static void Player(void) {
+    CGFloat width = app.player.bounds.size.width;
+    CGFloat span = MIN(390, width - 580);
+    CGFloat x = (width - span) / 2;
+    app.cover = Art(app.player, NSMakeRect(24,16,54,54), 9);
+    app.trackTitle = Label(app.player, NSMakeRect(92,23,x-114,21), @"", 15, @"title");
+    app.artist = Label(app.player, NSMakeRect(92,46,x-114,20), @"", 13, @"muted");
+    Button(app.player, NSMakeRect(18,12,x-32,62), @"", @"Открыть плеер Звука", @"now", 0, @"overlay");
+    app.elapsed = Label(app.player, NSMakeRect(x,57,46,19), @"", 12, @"muted");
+    app.length = Label(app.player, NSMakeRect(x+span-46,57,46,19), @"", 12, @"muted");
+    app.length.alignment = NSTextAlignmentRight;
+    app.volume = Slider(NSMakeRect(width-181,33,108,19), @"Громкость");
+    app.progress = Slider(NSMakeRect(x+47,55,span-94,19), @"Позиция");
+    [app updateTransport];
+}
+
+void pulse_begin(const void *p, size_t n) {
+    @autoreleasepool {
+        NSString *area = Text(p,n);
+        app.surface = [area isEqual:@"sidebar"] ? app.sidebar : [area isEqual:@"player"] ? app.player : app.document;
+        app.surface.subviews = @[];
+    }
+}
+void pulse_label(double x, double y, double w, const void *p, size_t n, double size, const void *s, size_t len) {
+    @autoreleasepool { Label(app.surface, NSMakeRect(x,y,w,size*1.4), Text(p,n), size, Text(s,len)); }
+}
+void pulse_button(double x, double y, double w, double h, const void *symbol, size_t sn, const void *title, size_t tn,
+                  const void *action, size_t an, uint64_t index, const void *style, size_t len) {
+    @autoreleasepool {
+        ActionButton *button = Button(app.surface, NSMakeRect(x,y,w,h), Text(symbol,sn), Text(title,tn), Text(action,an), index, Text(style,len));
+        if ([button.command isEqual:@"toggle"]) app.toggle = button;
+        if ([button.command isEqual:@"mute"]) app.mute = button;
+    }
+}
+void pulse_banner(double x, double y, double w, double h) {
+    @autoreleasepool {
+        Wave *wave = [[Wave alloc] initWithFrame:NSMakeRect(x,y,w,h)];
+        wave.wantsLayer = YES;
+        wave.layer.cornerRadius = 21;
+        wave.layer.masksToBounds = YES;
+        [app.surface addSubview:wave];
+    }
+}
+void pulse_heading(double x, double y, double w) {
+    @autoreleasepool {
+        Label(app.surface, NSMakeRect(x,y,w,42), app.route[@"title"], 31, @"bold");
+    }
+}
+void pulse_reset_scroll(void) { app.scrollTop = YES; }
+void pulse_item(uint64_t index, double x, double y, double width, bool row, const void *action, size_t length) {
+    @autoreleasepool {
+        NSDictionary *entry = app.entries[index];
+        NSInteger kind = [entry[@"kind"] integerValue];
+        NSString *title = entry[@"title"], *subtitle = entry[@"subtitle"];
+        if (kind == 7) {
+            Button(app.surface, NSMakeRect(x,y,width,38), @"", title, @"open", index, @"account");
+            return;
+        }
+        CGFloat size = row ? 44 : width;
+        CGFloat radius = kind == 3 ? size/2 : row ? 7 : 12;
+        NSImageView *image = Art(app.surface, NSMakeRect(x,y,size,size), radius);
+        if (kind == 6) image.layer.backgroundColor = Color(0xe8f2ed).CGColor;
+        LoadArt(image, entry[@"image"]);
+        if (![entry[@"image"] length]) {
+            image.imageScaling = NSImageScaleProportionallyDown;
+            image.image = Symbol(kind == 6 ? @"radio" : @"music.note.list", 32);
+            image.contentTintColor = Color(0x7deaa9);
+        }
+        CGFloat tx = row ? x+61 : x, ty = row ? y+1 : y+size+11;
+        CGFloat textWidth = row ? width-202 : width;
+        Label(app.surface, NSMakeRect(tx,ty,textWidth,20), title, 15, @"title");
+        Label(app.surface, NSMakeRect(tx,ty+22,textWidth,19), subtitle, 13, @"muted");
+        if (row) Label(app.surface, NSMakeRect(x+width-133,y+14,58,18),entry[@"duration"],13,@"muted");
+        NSString *command = Text(action, length);
+        Button(app.surface, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
+            [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
+        if (row && ![command isEqual:@"playSaved"]) {
+            Button(app.surface, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью в Звуке",
+                @"reveal", index, @"icon");
+        }
+        BOOL saved = [[app.saved valueForKey:@"path"] containsObject:entry[@"path"]];
+        Button(app.surface, NSMakeRect(x+width-36,y+7,29,29), saved ? @"bookmark.fill" : @"bookmark",
+            saved ? @"Убрать из сохранённых" : @"Сохранить на этом Mac", @"save", index, row ? @"icon" : @"bookmark");
+    }
+}
+void pulse_finish(double height) {
+    @autoreleasepool {
+        if (app.surface == app.player) { Player(); return; }
+        if (app.surface != app.document) return;
+        CGFloat width = app.scroll.bounds.size.width;
+        if (app.entries.count == 0 || app.errorText) {
+            NSUInteger page = [app.route[@"page"] unsignedIntegerValue];
+            NSString *message = app.errorText ?: (app.loading ? @"Загружаем музыку…" :
+                page == 4 ? @"Сохраняй треки и альбомы значком закладки" :
+                page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
+                page == 1 ? @"По этому запросу ничего не найдено" : @"Продолжить в плеере Звука");
+            Label(app.document, NSMakeRect(32,height,width-64,26),message,16,@"muted");
+            if (app.errorText) Button(app.document, NSMakeRect(32,height+44,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");
+            if (!app.loading && page != 4 && page != 5)
+                Button(app.document, NSMakeRect(app.errorText ? 196 : 32,height+44,164,40),@"safari",@"Открыть Звук",@"site",0,@"account");
+            height += 120;
+        }
+        app.document.frame = NSMakeRect(0,0,width,MAX(height,app.scroll.bounds.size.height));
+        if (app.scrollTop) { [app.document scrollPoint:NSZeroPoint]; app.scrollTop = NO; }
+    }
+}

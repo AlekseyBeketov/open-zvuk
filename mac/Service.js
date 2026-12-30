@@ -1,0 +1,236 @@
+// Runs in a private WKContentWorld. Only public labels, artwork and player
+// state cross the bridge. The website handles its own login and audio.
+(() => {
+    if (location.origin !== "https://zvuk.com") return;
+    const post = data => window.webkit.messageHandlers.pulse.postMessage(data);
+    const all = (root, selectors) => [...root.querySelectorAll(selectors)];
+    const clean = text => (text || "").replace(/\s+/g, " ").trim().slice(0, 180);
+    const lines = node => (node.innerText || "").split(/\n+/).map(clean).filter(Boolean);
+    const kinds = {track: 1, release: 2, artist: 3, playlist: 4, abook: 5, podcast: 5};
+    const playButton = 'button[class*="PlayButton_button"],button[class*="_playButton"]';
+    const findLogin = () => all(document, 'button,[role="button"]').find(b => clean(b.innerText) === "Войти");
+    const cover = node => {
+        const image = node?.querySelector("img");
+        if (!image) return "";
+        return [image.currentSrc, image.src].find(url =>
+            /^https:\/\/(?:cdn-image\.zvuk\.com\/pic|cdn-new\.zvuk\.com\/desktop-data\/_next\/image)\?/.test(url)) || "";
+    };
+
+    let targets = new Map();
+    let previous = "";
+    const pageSize = 30;
+    let offset = 0, pendingOffset = 0, pageTimer = null;
+    let trackCount = 0;
+    const favoritePage = () => location.pathname === "/favorites";
+    function page(direction) {
+        if (!favoritePage() || pageTimer) return;
+        const next = Math.max(0, offset + direction * pageSize);
+        if (next < trackCount) {
+            offset = next;
+            catalogue();
+        } else {
+            pendingOffset = next;
+            const scroller = document.scrollingElement;
+            scroller.scrollTop = scroller.scrollHeight;
+            pageTimer = setTimeout(() => {
+                pageTimer = null;
+                pendingOffset = 0;
+                catalogue();
+            }, 8500);
+            catalogue();
+        }
+    }
+    let timer;
+    function catalogue() {
+        timer = null;
+        // The intermediate sign-in redirect also uses the catalogue URL.
+        if (!document.querySelector('a[href="/radio"], a[href="/search"], [role=searchbox], [class*="BaseCard_root"]')) return;
+        const entries = new Map();
+        const nodes = new Map();
+        function add(node, kind, path, title, subtitle, image, duration = "") {
+            if (!title || entries.has(path) || (!favoritePage() && entries.size >= 300)) return;
+            entries.set(path, {kind, path, title, subtitle, image, duration});
+            nodes.set(path, node);
+        }
+
+        if (["/radio", "/popular/radio", "/radio/fm", "/radio/digital"].includes(location.pathname)) {
+            for (const card of all(document, '[class*="BaseCard_root"]')) {
+                const title = lines(card)[0];
+                if (title && card.querySelector(playButton)) {
+                    const [station, region] = title.split(" - ");
+                    add(card, 6, "radio:" + title, station, region || "Радио", cover(card));
+                }
+            }
+        } else {
+            for (const link of all(document, 'a[href^="/"]')) {
+                if (/^\/(?:genres|discovery|book-genre)\/[a-zA-Z0-9_-]+\/?$/.test(link.pathname)) {
+                    const title = lines(link)[0];
+                    if (title) add(link, 7, link.pathname, title, "Подборка", cover(link));
+                    continue;
+                }
+                const match = link.pathname.match(/^\/(track|artist|release|playlist|abook|podcast)\/(?:synthesis\/)?\d+\/?$/);
+                if (!match || link.origin !== location.origin || !link.innerText.trim()) continue;
+                const kind = kinds[match[1]];
+                const row = link.closest('[class*="ContentItem_wrapper"],[data-entity-id]');
+                if (kind === 1) {
+                    if (!row || (link.querySelector("img") && !link.matches('[class*="Info_link"]'))) continue;
+                    const artist = all(row, 'a[href^="/artist/"]').map(a => clean(a.textContent)).join(", ");
+                    const duration = lines(row).find(t => /^\d{1,3}:\d\d$/.test(t)) || "";
+                    add(row, kind, link.pathname, clean(link.textContent), clean(artist), cover(row), duration);
+                } else {
+                    if (row && row.querySelector('a[href^="/track/"]')) continue;
+                    const card = link.closest('[class*="PlaylistCard_root"]') || link;
+                    const text = lines(link);
+                    const offset = /^(SolidCard|WhiteCard|GradientCard|ArtistFixedGraph)_/.test(link.className) && text.length > 1 ? 1 : 0;
+                    let title = text[offset];
+                    let subtitle = text[offset + 1] || "";
+                    if (card !== link) {
+                        title = text.find((v, i) => i > 0 && !v.startsWith("@")) || text[0];
+                        subtitle = text.find(v => /\d+ (трек|пес)/i.test(v)) || "Плейлист";
+                    }
+                    if ((kind === 3 || kind === 5) && !link.querySelector("img")) continue;
+                    if (!subtitle) subtitle = ["", "", "Релиз", "Исполнитель", "Плейлист", match[1] === "abook" ? "Аудиокнига" : "Подкаст"][kind];
+                    add(card, kind, link.pathname, title, subtitle, cover(link) || cover(card.closest('[class*="BaseCard_root"]')) || cover(card));
+                }
+            }
+        }
+        if (/^\/(?:abook|podcast)\/\d+\/?$/.test(location.pathname)) {
+            for (const row of all(document, '[class*="ContentItem_wrapper"][data-entity-id]')) {
+                const id = row.dataset.entityId;
+                if (!/^\d+$/.test(id) || !row.querySelector(playButton) || row.querySelector('a[href^="/track/"]')) continue;
+                const text = lines(row).filter(t => !/^\d+$/.test(t));
+                const duration = text.find(t => /^(?:\d{1,2}:)?\d{1,3}:\d\d$/.test(t)) || "";
+                add(row, 1, location.pathname + "#chapter-" + id, text[0],
+                    text[1] && text[1] !== duration ? text[1] : document.querySelector("h1")?.innerText || "", cover(row), duration);
+            }
+        }
+        targets = nodes;
+        if (!entries.size && document.readyState !== "complete") return;
+        let rows = [...entries.values()];
+        if (favoritePage()) {
+            rows = rows.filter(item => item.kind === 1);
+            trackCount = rows.length;
+            if (pageTimer && trackCount > pendingOffset) {
+                clearTimeout(pageTimer);
+                pageTimer = null;
+                offset = pendingOffset;
+                pendingOffset = 0;
+            }
+            rows = rows.slice(offset, offset + pageSize);
+        } else offset = 0;
+        const payload = {
+            type: "catalog",
+            path: location.pathname,
+            login: !document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') && !!findLogin(),
+            total: Number(document.querySelector('[class*="FavoriteTrackStaticCard_root"]')?.innerText.match(/(\d+)\s+трек/)?.[1] || 0),
+            offset, paging: !!pageTimer, entries: rows
+        };
+        const key = JSON.stringify(payload);
+        if (key !== previous) {
+            previous = key;
+            post(payload);
+        }
+    }
+
+    // One observer for navigation and delayed lists. Ignore style animation.
+    function schedule() {
+        if (!timer) timer = setTimeout(catalogue, 220);
+    }
+    const observer = new MutationObserver(changes => {
+        if (changes.some(c => [...c.addedNodes, ...c.removedNodes].some(n =>
+            n.nodeType === 1 && (n.matches("a,img,button,[data-entity-id]") || n.querySelector("a,img,button"))))) schedule();
+    });
+    observer.observe(document.body, {subtree: true, childList: true});
+    schedule();
+    window.addEventListener("load", schedule, {once: true});
+    window.addEventListener("pageshow", schedule);
+
+    let chosenPath = "";
+    document.addEventListener("pulse:state", event => {
+        if (typeof event.detail !== "string" || event.detail.length > 256) return;
+        let state;
+        try { state = JSON.parse(event.detail); } catch { return; }
+        if (!state || typeof state.playing !== "boolean" ||
+            ![state.time, state.duration, state.volume].every(Number.isFinite)) return;
+        const meta = navigator.mediaSession?.metadata;
+        post({type: "player", playing: state.playing, time: state.time,
+            duration: state.duration, volume: state.volume, title: clean(meta?.title),
+            artist: clean(meta?.artist), image: meta?.artwork?.[0]?.src || ""});
+    });
+    document.addEventListener("pulse:blocked", () => post({type: "show"}));
+
+    function click(element) {
+        if (!element || element.disabled) return false;
+        element.click();
+        return true;
+    }
+    function step(direction) {
+        const names = direction === "next" ? /следующ|вперёд|next/i : /предыдущ|назад|prev/i;
+        const buttons = all(document, 'button,[role=button]');
+        const button = buttons.find(e => names.test([e.title,e.getAttribute("aria-label")].join(" ")) &&
+            e.closest('[class*="layer"],[class*="Playback"]')) ||
+            buttons.find(e => /(?:player|control|playback)/i.test(e.className) && names.test(e.className));
+        if (button) return click(button);
+        const desktop = all(document, '[class*="styles_playerContainer"] [class*="styles_controls"] > button');
+        if (desktop.length === 3) return click(desktop[direction === "next" ? 2 : 0]);
+        const skips = all(document, '[class*="MiniPlayerMobile_skipButtons"] button');
+        if (skips.length === 2) return click(skips[direction === "next" ? 1 : 0]);
+        // Some layouts put transport controls inside the full-size player.
+        // In that case the adjacent row is the available native shortcut.
+        const tracks = [...targets.keys()].filter(path => path.startsWith("/track/"));
+        const position = tracks.indexOf(chosenPath);
+        if (position < 0) return false;
+        const adjacent = tracks[position + (direction === "next" ? 1 : -1)];
+        return adjacent ? selectItem(adjacent) : false;
+    }
+
+    function selectItem(key) {
+        const node = targets.get(key);
+        if (node?.isConnected && click(node.querySelector(playButton))) {
+            chosenPath = key;
+            return true;
+        }
+        if (location.pathname !== key) return false;
+        return click(all(document, "button").find(b => /^(слушать|включить|играть)$/i.test(clean(b.innerText))) ||
+            document.querySelector(playButton));
+    }
+
+    globalThis.pulseCommand = (command, key, value) => {
+        switch (command) {
+            case "library": {
+                const label = {2: "Альбомы", 3: "Исполнители", 4: "Плейлисты"}[value];
+                const header = all(document, '[class*="BlockHeader_root"]').find(h => lines(h)[0] === label);
+                return click(header?.querySelector("button"));
+            }
+            case "earlier": page(-1); return true;
+            case "later": page(1); return true;
+            case "login": return click(findLogin());
+            case "settings":
+                return click(all(document, "button").find(b => clean(b.innerText) === "Настроить"));
+            case "reveal": {
+                const row = targets.get(key);
+                if (!row?.isConnected) return false;
+                row.scrollIntoView({block: "center"});
+                row.animate([{backgroundColor: "rgba(70, 235, 136, .4)"}, {backgroundColor: "transparent"}], 1750);
+                return true;
+            }
+            case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
+            case "flow":
+                chosenPath = "";
+                return click(document.querySelector('button[class*="ZvukPowerPreset_playButtonActive"]') ||
+                    all(document, '[class*="RecentListening_card"]').find(card => lines(card)[0] === "Мой поток")?.querySelector(playButton) ||
+                    all(document, "button").find(b => clean(b.innerText) === "Запустить поток"));
+            case "play": return selectItem(key);
+            case "previous":
+            case "next": return step(command);
+            case "toggle":
+            case "seek":
+            case "mute":
+            case "volume":
+                return !document.dispatchEvent(new CustomEvent("pulse:control", {
+                    cancelable: true, detail: command + ":" + value
+                }));
+            default: return false;
+        }
+    };
+})();

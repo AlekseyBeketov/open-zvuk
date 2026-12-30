@@ -1,0 +1,70 @@
+#import <AppKit/AppKit.h>
+#import <WebKit/WebKit.h>
+#import <QuartzCore/QuartzCore.h>
+
+@interface Canvas : NSView
+@end
+
+@interface ActionButton : NSButton
+@property(copy) NSString *command;
+@property(strong) NSColor *restColor;
+@property(strong) NSColor *overColor;
+@property(strong) NSTrackingArea *tracking;
+@end
+
+@interface Pulse : NSObject <NSWindowDelegate, NSApplicationDelegate>
+@property(strong) NSWindow *window, *mini, *popup;
+@property(strong) Canvas *root, *sidebar, *player, *document, *header, *surface, *stage;
+@property(strong) NSScrollView *scroll;
+@property(strong) NSSearchField *search;
+@property(strong) ActionButton *account, *notifications, *backButton, *toggle, *mute, *miniToggle;
+@property(strong) NSTextField *trackTitle, *artist, *elapsed, *length, *miniTitle, *miniArtist;
+@property(strong) NSImageView *cover, *miniCover;
+@property(strong) NSSlider *progress, *volume;
+@property(strong) NSMutableArray<NSArray *> *events;
+@property(strong) NSMutableArray<NSDictionary *> *history;
+@property(strong) NSArray<NSDictionary *> *entries;
+@property(strong) NSDictionary *route, *selected, *playback, *requestedItem;
+@property(strong) WKWebView *catalogue, *audio, *presented;
+@property(strong) WKContentWorld *world;
+@property(strong) NSCache *pages;
+@property(copy) NSString *script, *playbackScript, *errorText, *pendingSite;
+@property(copy) NSArray<NSDictionary *> *saved, *recent;
+@property BOOL paging, loading, web, signedIn, scrollTop, waitingForPlayer;
+@property NSUInteger argument, generation, playRequest, pendingSection, offset, favoritesTotal;
+- (void)setup;
+- (void)emit:(NSString *)command index:(NSUInteger)index;
+- (void)clicked:(ActionButton *)sender;
+- (void)layout;
+- (void)sliderChanged:(NSSlider *)slider;
+- (void)toggleMini;
+@end
+
+@interface Pulse (Views)
+- (void)updateTransport;
+@end
+
+@interface Pulse (Service) <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
+- (void)startItem:(NSDictionary *)item;
+- (void)openRoute:(NSDictionary *)route push:(BOOL)push;
+- (void)site:(NSString *)mode;
+- (void)play:(NSString *)command index:(NSUInteger)index;
+- (void)showWeb:(WKWebView *)view;
+- (void)refresh;
+- (void)toggleSaved:(NSUInteger)index;
+- (void)remember:(NSDictionary *)item;
+- (void)setupService;
+- (void)send:(NSString *)command to:(WKWebView *)view key:(NSString *)key value:(double)value;
+@end
+
+extern Pulse *app;
+static inline NSString *Text(const void *p, size_t n) {
+    return [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"";
+}
+NSColor *Color(unsigned hex);
+NSImage *Symbol(NSString *name, CGFloat size);
+Canvas *Panel(NSView *parent, NSRect bounds, unsigned hex);
+ActionButton *Button(NSView *parent, NSRect frame, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style);
+NSTextField *Label(NSView *parent, NSRect frame, NSString *title, CGFloat size, NSString *style);
+NSImageView *Art(NSView *parent, NSRect frame, CGFloat corner);
+void LoadArt(NSImageView *view, NSString *url);

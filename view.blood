@@ -1,0 +1,230 @@
+namespace pulse
+
+fn nav(y: f64, symbol: str, text: str, action: str, active: bool) needs { Desktop } {
+    let style = if active { "active" } else { "nav" }
+    Desktop.button(14.0, y, 180.0, 33.0, symbol, text, action, 0, style)
+}
+
+fn sidebar(s: State) needs { Desktop } {
+    Desktop.begin("sidebar")
+    Desktop.button(18.0, 48.0, 38.0, 38.0, "waveform", "Пульс", "home", 0, "logo")
+    Desktop.label(66.0, 52.0, 120.0, "Пульс", 23.0, "bold")
+    let step = if Desktop.height() >= 736.0 { 41.0 } else { 34.0 }
+    let y = if Desktop.height() >= 736.0 { 108.0 } else { 95.0 }
+    nav(y, "house.fill", "Главная", "home", !s.web && s.page == 0)
+    nav(y + step, "magnifyingglass", "Поиск", "focus", !s.web && s.page == 1)
+    nav(y + step * 2.0, "flame", "Популярное", "popular", !s.web && s.page == 9)
+    nav(y + step * 3.0, "square.grid.2x2", "Жанры", "genres", !s.web && s.page == 11)
+    nav(y + step * 4.0, "dot.radiowaves.left.and.right", "Радио", "radio", !s.web && (s.page == 2 || s.page == 13 || s.page == 14))
+    nav(y + step * 5.0, "headphones", "Книги и подкасты", "books", !s.web && s.page == 3)
+    nav(y + step * 6.0, "teddybear", "Дети", "kids", !s.web && s.page == 10)
+    y += step * 7.0 + 6.0
+    Desktop.label(26.0, y, 154.0, "БИБЛИОТЕКА", 11.0, "cap")
+    y += 22.0
+    nav(y, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
+    nav(y + step, "heart", "Любимое", "favorites", !s.web && s.page == 8)
+    nav(y + step * 2.0, "bookmark", "Сохранённое", "saved", !s.web && s.page == 4)
+    nav(y + step * 3.0, "clock", "Недавние", "recent", !s.web && s.page == 5)
+    let bottom = Desktop.height() - 132.0
+    if s.web {
+        nav(bottom, "arrow.uturn.left", "Вернуться", "site", true)
+    } else {
+        nav(bottom, "safari", "Сайт Звука", "site", false)
+    }
+    Desktop.finish(0.0)
+}
+
+fn transport(w: f64) needs { Desktop } {
+    Desktop.begin("player")
+    let center = w / 2.0
+    Desktop.button(center - 88.0, 10.0, 40.0, 40.0, "backward.fill", "Предыдущий трек  ⌘←", "previous", 0, "icon")
+    Desktop.button(center - 22.0, 8.0, 44.0, 44.0, "play.fill", "Воспроизведение  Пробел", "toggle", 0, "play")
+    Desktop.button(center + 48.0, 10.0, 40.0, 40.0, "forward.fill", "Следующий трек  ⌘→", "next", 0, "icon")
+    Desktop.button(w - 222.0, 26.0, 32.0, 32.0, "speaker.wave.2.fill", "Включить или выключить звук", "mute", 0, "icon")
+    Desktop.button(w - 56.0, 26.0, 36.0, 32.0, "pip", "Мини-плеер  ⌘⇧M", "mini", 0, "icon")
+    Desktop.finish(0.0)
+}
+
+fn select(kind: u64) -> str {
+    match kind {
+        1 => "Треки",
+        2 => "Релизы",
+        3 => "Исполнители",
+        4 => "Плейлисты",
+        5 => "Подкасты и книги",
+        6 => "Радиостанции",
+        7 => "Подборки",
+        _ => "Всё"
+    }
+}
+
+fn columns(width: f64) -> u64 {
+    if width >= 1230.0 { 7 }
+    else if width >= 1010.0 { 6 }
+    else if width >= 808.0 { 5 }
+    else if width >= 626.0 { 4 }
+    else { 3 }
+}
+
+fn items(kind: u64) -> Vec<u64> needs { Desktop } {
+    let indices: Vec<u64> = []
+    let n = Desktop.count()
+    for i in 0u64..n {
+        if Desktop.kind(i) == kind { indices.push(i) }
+    }
+    indices
+}
+
+fn item_action(kind: u64, page: u64) -> str {
+    if kind != 1 && kind != 6 { return "open" }
+    if page == 4 || page == 5 { return "playSaved" }
+    "play"
+}
+
+fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop } {
+    let list = items(kind)
+    if list.len() == 0 { return y }
+    let columns = columns(width)
+    let rows = kind == 1
+    let gap = 18.0
+    let size = (width + gap) / columns.to_f64() - gap
+    let across = if width >= 820.0 { 4u64 } else { 3u64 }
+    let limit = if rows { 6u64 } else if kind == 7 { across * 2 } else { columns }
+    let count = if expanded || list.len() < limit { list.len() } else { limit }
+    let page = Desktop.current()
+    let has_heading = page != 2 && page != 13 && page != 14 && !(page == 3 && kind == 5) && page != 15 && page != 8 && !(page == 11 && kind == 7)
+    if has_heading { Desktop.label(32.0, y, width - 146.0, select(kind), 23.0, "bold") }
+    if page == 7 {
+        Desktop.button(width - 90.0, y, 122.0, 30.0, "chevron.right", "Все", "library", kind, "more")
+    } else if !expanded && list.len() > count {
+        Desktop.button(width - 90.0, y, 122.0, 30.0, "chevron.right", "Все ${list.len()}", "filter", kind, "more")
+    }
+    let top = if has_heading { y + 45.0 } else { y }
+    if kind == 7 {
+        let chip_width = (width + 10.0) / across.to_f64() - 10.0
+        for i in 0u64..count {
+            let x = 32.0 + (i % across).to_f64() * (chip_width + 10.0)
+            let dy = (i / across).to_f64() * 48.0
+            Desktop.item(list[i], x, top + dy, chip_width, false, "open")
+        }
+        let lines = (count + across - 1) / across
+        return top + lines.to_f64() * 48.0 + 22.0
+    }
+    let action = item_action(kind, page)
+    for i in 0u64..count {
+        if rows {
+            Desktop.item(list[i], 32.0, top + i.to_f64() * 58.0, width, true, action)
+        } else {
+            let x = 32.0 + (i % columns).to_f64() * (size + gap)
+            let dy = (i / columns).to_f64() * (size + 72.0)
+            Desktop.item(list[i], x, top + dy, size, false, action)
+        }
+    }
+    if rows { return top + count.to_f64() * 58.0 + 26.0 }
+    let lines = (count + columns - 1) / columns
+    top + lines.to_f64() * (size + 72.0) + 10.0
+}
+
+fn pagination(y: f64, width: f64, count: u64) -> f64 needs { Desktop } {
+    let first = Desktop.offset() + 1
+    let end = first + count - 1
+    let total = Desktop.total()
+    let label = if total >= end { "${first}–${end} из ${total}" } else { "${first}–${end}" }
+    Desktop.label(32.0, y + 6.0, width - 260.0, label, 14.0, "muted")
+    if Desktop.paging() {
+        Desktop.label(width - 103.0, y + 6.0, 135.0, "Загрузка…", 14.0, "muted")
+    } else {
+        if first > 1 { Desktop.button(width - 214.0, y, 113.0, 32.0, "chevron.left", "Назад", "earlier", 0, "account") }
+        if count == 30 && (total == 0 || end < total) {
+            Desktop.button(width - 90.0, y, 122.0, 32.0, "chevron.right", "Дальше", "later", 0, "account")
+        }
+    }
+    y + 50.0
+}
+
+fn catalog(s: State, available: f64) needs { Desktop } {
+    Desktop.begin("catalog")
+    let width = available - 64.0
+    let y = 16.0
+    if s.filter != 0 {
+        Desktop.button(32.0, y, 142.0, 32.0, "chevron.left", "Все разделы", "filter", 0, "more")
+        y += 52.0
+        y = section(s.filter, y, width, true)
+    } else {
+        if s.page == 0 {
+            Desktop.banner(32.0, y, width, 204.0)
+            Desktop.label(62.0, y + 34.0, width - 80.0, "Мой поток", 38.0, "bold")
+            Desktop.label(64.0, y + 89.0, width - 80.0, "Музыка по твоему вкусу", 15.0, "light")
+            Desktop.button(64.0, y + 133.0, 136.0, 44.0, "play.fill", "Слушать", "flow", 0, "primary")
+            Desktop.button(210.0, y + 133.0, 144.0, 44.0, "slider.horizontal.3", "Настроить", "settings", 0, "account")
+            y += 234.0
+            y = section(2, y, width, false)
+            y = section(4, y, width, false)
+            y = section(1, y, width, false)
+            y = section(3, y, width, false)
+            y = section(5, y, width, false)
+            y = section(7, y, width, false)
+        } else {
+            let tracks = items(1)
+            if (s.page == 6 || s.page == 8) && tracks.len() > 0 {
+                Desktop.heading(32.0, y, width - 162.0)
+                Desktop.button(width - 104.0, y, 136.0, 40.0, "play.fill", "Слушать", "play", tracks[0], "primary")
+            } else {
+                Desktop.heading(32.0, y, width)
+            }
+            y += 64.0
+            if s.page == 2 || s.page == 13 || s.page == 14 {
+                Desktop.button(32.0, y, 134.0, 36.0, "antenna.radiowaves.left.and.right", "FM-радио", "fm", 0, "account")
+                Desktop.button(176.0, y, 194.0, 36.0, "radio", "Цифровые станции", "digital", 0, "account")
+                y += 58.0
+            }
+            if s.page == 7 {
+                let total = Desktop.total()
+                let caption = if total > 0 { "Любимое · ${total}" } else { "Любимое" }
+                Desktop.button(32.0, y, 185.0, 40.0, "heart.fill", caption, "favorites", 0, "primary")
+                Desktop.button(226.0, y, 176.0, 40.0, "slider.horizontal.3", "В Звуке", "site", 0, "account")
+                y += 66.0
+            }
+            let expanded = s.page >= 2 && s.page != 7
+            if s.page == 7 || s.page == 3 || s.page == 11 {
+                if s.page == 7 {
+                    y = section(4, y, width, false)
+                    y = section(2, y, width, false)
+                    y = section(3, y, width, false)
+                } else if s.page == 3 { y = section(5, y, width, true) }
+                else { y = section(7, y, width, true) }
+            }
+            if s.page == 8 && tracks.len() > 0 { y = pagination(y, width, tracks.len()) }
+            if s.page == 9 || s.page == 10 { y = section(7, y, width, false) }
+            y = section(1, y, width, expanded)
+            if s.page == 8 && tracks.len() > 0 { y = pagination(y, width, tracks.len()) }
+            y = section(6, y, width, expanded)
+            if s.page != 7 {
+                y = section(3, y, width, expanded)
+                y = section(2, y, width, expanded)
+                y = section(4, y, width, expanded)
+            }
+            if s.page != 3 { y = section(5, y, width, expanded) }
+            if s.page != 11 && s.page != 9 && s.page != 10 { y = section(7, y, width, expanded) }
+        }
+    }
+    Desktop.finish(y + 20.0)
+}
+
+test "three to seven covers fit at supported window sizes" {
+    assert columns(608.0) == 3
+    assert columns(908.0) == 5
+    assert columns(1230.0) == 7
+}
+
+test "library sections are named consistently" {
+    assert select(1) == "Треки"
+    assert select(4) == "Плейлисты"
+}
+
+test "saved music resolves the original page before playing" {
+    assert item_action(1, 4) == "playSaved"
+    assert item_action(6, 5) == "playSaved"
+    assert item_action(1, 1) == "play"
+    assert item_action(2, 4) == "open"
+}

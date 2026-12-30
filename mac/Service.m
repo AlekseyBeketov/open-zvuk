@@ -1,0 +1,414 @@
+#import "Pulse.h"
+#import <math.h>
+
+static NSString *const Base = @"https://zvuk.com";
+static NSString *String(id value) {
+    return [value isKindOfClass:NSString.class] && [value length] <= 1024 ? value : @"";
+}
+static BOOL ServiceURL(NSURL *url) {
+    return [url.scheme isEqual:@"https"] && [url.host isEqual:@"zvuk.com"] && !url.port && !url.user && !url.password;
+}
+static NSArray *ReadEntries(id values) {
+    if (![values isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray *out = [NSMutableArray new];
+    for (id row in values) {
+        if (![row isKindOfClass:NSDictionary.class] || ![row[@"kind"] isKindOfClass:NSNumber.class]) continue;
+        NSInteger kind = [row[@"kind"] integerValue];
+        NSString *path = String(row[@"path"]), *title = String(row[@"title"]);
+        if (kind < 1 || kind > 7 || !title.length) continue;
+        if (kind == 6) {
+            if (![path hasPrefix:[@"radio:" stringByAppendingString:title]]) continue;
+        } else if (kind == 7) {
+            if ([path rangeOfString:@"^/(genres|discovery|book-genre)/[a-zA-Z0-9_-]+/?$"
+                options:NSRegularExpressionSearch].location == NSNotFound) continue;
+        } else if ([path rangeOfString:@"^/(track|release|artist|playlist|abook|podcast)/(synthesis/)?[0-9]+/?(#chapter-[0-9]+)?$"
+                              options:NSRegularExpressionSearch].location == NSNotFound) continue;
+        [out addObject:@{@"kind":@(kind), @"title":title, @"path":path, @"subtitle":String(row[@"subtitle"]),
+                        @"image":String(row[@"image"]), @"duration":String(row[@"duration"])}];
+    }
+    return out;
+}
+
+static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
+    NSMutableArray *result = [NSMutableArray new];
+    if (add) [result addObject:item];
+    for (NSDictionary *entry in list) {
+        if (![entry[@"path"] isEqual:item[@"path"]]) [result addObject:entry];
+    }
+    return result;
+}
+
+@implementation Pulse (Service)
+- (void)setupService {
+    self.world = [WKContentWorld worldWithName:@"Pulse"];
+    NSURL *script = [NSBundle.mainBundle URLForResource:@"Service" withExtension:@"js"];
+    self.script = [NSString stringWithContentsOfURL:script encoding:NSUTF8StringEncoding error:nil];
+    NSURL *playback = [NSBundle.mainBundle URLForResource:@"Playback" withExtension:@"js"];
+    self.playbackScript = [NSString stringWithContentsOfURL:playback encoding:NSUTF8StringEncoding error:nil];
+    self.pages = [NSCache new];
+    self.pages.countLimit = 12;
+    NSArray *home = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"home"]);
+    if (home.count) [self.pages setObject:home forKey:@"/"];
+    self.history = [NSMutableArray new];
+    self.saved = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"saved"]);
+    self.recent = ReadEntries([NSUserDefaults.standardUserDefaults arrayForKey:@"recent"]);
+}
+
+- (WKWebView *)makePage {
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    // The signed-in catalogue currently redirects the books index to /404.
+    // Read the public index only. Individual books open with the usual account.
+    config.websiteDataStore = [self.route[@"page"] integerValue] == 3 ?
+        WKWebsiteDataStore.nonPersistentDataStore : WKWebsiteDataStore.defaultDataStore;
+    config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
+    WKUserContentController *bridge = config.userContentController;
+    [bridge addScriptMessageHandler:self contentWorld:self.world name:@"pulse"];
+    [bridge addUserScript:[[WKUserScript alloc] initWithSource:self.playbackScript
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
+    [bridge addUserScript:[[WKUserScript alloc] initWithSource:self.script
+        injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES inContentWorld:self.world]];
+    WKWebView *view = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,1440,960) configuration:config];
+    view.UIDelegate = self;
+    view.navigationDelegate = self;
+    view.underPageBackgroundColor = Color(0x0b1410);
+    return view;
+}
+
+- (void)remember:(NSDictionary *)item {
+    if (!item) return;
+    NSArray *updated = Updated(self.recent, item, YES);
+    self.recent = [updated subarrayWithRange:NSMakeRange(0, MIN(80, updated.count))];
+    [NSUserDefaults.standardUserDefaults setObject:self.recent forKey:@"recent"];
+}
+
+- (void)toggleSaved:(NSUInteger)index {
+    if (index >= self.entries.count) return;
+    NSDictionary *entry = self.entries[index];
+    BOOL adding = ![[self.saved valueForKey:@"path"] containsObject:entry[@"path"]];
+    self.saved = Updated(self.saved, entry, adding);
+    [NSUserDefaults.standardUserDefaults setObject:self.saved forKey:@"saved"];
+    if ([self.route[@"page"] integerValue] == 4) self.entries = self.saved;
+    [self emit:@"draw" index:0];
+}
+
+- (void)openRoute:(NSDictionary *)route push:(BOOL)push {
+    if (push && self.route && ![self.route isEqual:route]) {
+        [self.history addObject:self.route];
+        if (self.history.count > 80) [self.history removeObjectAtIndex:0];
+    }
+    [self site:@"close"];
+    self.route = route;
+    self.requestedItem = nil;
+    self.errorText = nil;
+    self.scrollTop = YES;
+    self.loading = NO;
+    self.generation++;
+    self.pendingSection = [route[@"section"] unsignedIntegerValue];
+    self.offset = 0;
+    self.paging = NO;
+    self.backButton.enabled = self.history.count > 0;
+    self.search.stringValue = route[@"query"] ?: @"";
+    NSUInteger page = [route[@"page"] unsignedIntegerValue];
+    if (page == 4 || page == 5) {
+        self.entries = page == 4 ? self.saved : self.recent;
+        return;
+    }
+    NSString *path = route[@"path"];
+    self.entries = self.pendingSection ? @[] : [self.pages objectForKey:path] ?: @[];
+    self.loading = YES;
+    if (self.catalogue != self.audio) {
+        [self.catalogue stopLoading];
+        [self.catalogue removeFromSuperview];
+    }
+    self.catalogue = [self makePage];
+    // Detached WebKit pages can stall before their first playing event.
+    // Keep the live player in the window, under the opaque AppKit catalogue.
+    [self.stage addSubview:self.catalogue];
+    NSURL *url = [NSURL URLWithString:[Base stringByAppendingString:path]];
+    [self.catalogue loadRequest:[NSURLRequest requestWithURL:url]];
+    if (page == 12) {
+        // Notifications are displayed directly, without a catalogue message.
+        self.loading = NO;
+        return;
+    }
+    NSUInteger generation = self.generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (generation == self.generation && self.loading) {
+            self.loading = NO;
+            self.requestedItem = nil;
+            self.errorText = @"Звук долго отвечает";
+            [self emit:@"draw" index:0];
+        }
+    });
+}
+
+- (void)refresh {
+    if (self.web) [self.presented reload];
+    else {
+        [self openRoute:self.route push:NO];
+        [self emit:@"draw" index:0];
+    }
+}
+
+- (void)showWeb:(WKWebView *)view {
+    if (!view) return;
+    if (self.mini.visible) [self toggleMini];
+    if (self.presented != view) {
+        self.presented.autoresizingMask = NSViewNotSizable;
+        self.presented.frame = NSMakeRect(0,0,1440,960);
+    }
+    self.presented = view;
+    self.web = YES;
+    self.scroll.hidden = YES;
+    self.backButton.enabled = YES;
+    view.frame = self.stage.bounds;
+    view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [self.stage addSubview:view positioned:NSWindowAbove relativeTo:nil];
+    [self emit:@"showSite" index:0];
+}
+
+- (void)send:(NSString *)command to:(WKWebView *)view key:(NSString *)key value:(double)value {
+    if (!view || !ServiceURL(view.URL)) { [self showWeb:view]; return; }
+    [view callAsyncJavaScript:@"return globalThis.pulseCommand?.(cmd,key,value) === true"
+        arguments:@{@"cmd":command,@"key":key ?: @"",@"value":@(value)}
+        inFrame:nil inContentWorld:self.world completionHandler:^(id result, NSError *error) {
+            if (view != self.catalogue && view != self.audio) return;
+            if (error || ![result isEqual:@YES]) [self showWeb:view];
+        }];
+}
+
+- (void)site:(NSString *)mode {
+    self.pendingSite = nil;
+    if ([mode isEqual:@"close"]) {
+        self.web = NO;
+        self.scroll.hidden = NO;
+        self.backButton.enabled = self.history.count > 0;
+        self.presented.autoresizingMask = NSViewNotSizable;
+        self.presented.frame = NSMakeRect(0,0,1440,960);
+        self.presented = nil;
+        return;
+    }
+    WKWebView *view = [mode isEqual:@"now"] && self.audio ? self.audio : self.catalogue;
+    [self showWeb:view];
+    if ([mode isEqual:@"login"] || [mode isEqual:@"settings"]) {
+        if (self.signedIn && [mode isEqual:@"login"]) mode = @"profile";
+        if (self.loading) self.pendingSite = mode;
+        else [self send:mode to:view key:nil value:0];
+    }
+}
+
+- (void)play:(NSString *)command index:(NSUInteger)index {
+    if (![command isEqual:@"play"] && ![command isEqual:@"flow"]) {
+        if (self.audio) [self send:command to:self.audio key:nil value:MIN(1.0, index / 10000.0)];
+        else if ([command isEqual:@"toggle"]) [self site:@"site"];
+        return;
+    }
+    NSDictionary *item = nil;
+    if ([command isEqual:@"play"]) {
+        if (index >= self.entries.count) return;
+        item = self.entries[index];
+    }
+    if (self.loading) {
+        self.requestedItem = item ?: @{};
+        return;
+    }
+    [self startItem:item];
+}
+
+- (void)startItem:(NSDictionary *)item {
+    if (!self.catalogue) return;
+    if (self.catalogue == self.audio && self.playback && [item[@"path"] isEqual:self.selected[@"path"]] &&
+        (![self.playback[@"title"] length] || [item[@"title"] isEqual:self.playback[@"title"]])) {
+        [self send:@"toggle" to:self.audio key:nil value:0];
+        return;
+    }
+    if (self.audio && self.audio != self.catalogue) {
+        [self.audio pauseAllMediaPlaybackWithCompletionHandler:nil];
+        [self.audio removeFromSuperview];
+    }
+    self.audio = self.catalogue;
+    self.selected = item ?: @{@"title":@"Мой поток", @"subtitle":@"Звук"};
+    self.playback = nil;
+    self.waitingForPlayer = YES;
+    NSUInteger request = ++self.playRequest;
+    [self updateTransport];
+    [self send:item ? @"play" : @"flow" to:self.audio key:item[@"path"] value:0];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (request == self.playRequest && self.waitingForPlayer) {
+            self.waitingForPlayer = NO;
+            [self updateTransport];
+            [self showWeb:self.audio];
+        }
+    });
+}
+
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    WKWebView *view = message.webView;
+    if (!message.frameInfo.mainFrame || !ServiceURL(message.frameInfo.request.URL) ||
+        ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
+    NSDictionary *data = message.body;
+    NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"catalog"]) {
+        if (view != self.catalogue) return;
+        BOOL wasSignedIn = self.signedIn;
+        if ([self.route[@"page"] integerValue] != 3 && [data[@"login"] isKindOfClass:NSNumber.class]) {
+            self.signedIn = ![data[@"login"] boolValue];
+            self.account.title = self.signedIn ? @"  Профиль" : @"  Войти";
+            self.account.toolTip = self.account.accessibilityLabel = self.signedIn ? @"Профиль" : @"Войти";
+            if (wasSignedIn != self.signedIn) {
+                self.favoritesTotal = 0;
+                [self.pages removeAllObjects];
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:@"home"];
+            }
+        }
+        NSString *path = self.route[@"path"];
+        NSString *actual = String(data[@"path"]);
+        BOOL radio = [path isEqual:@"/radio"] && [actual isEqual:@"/popular/radio"];
+        NSString *basePath = [path componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"?#"]].firstObject;
+        if (!radio && ![actual isEqual:basePath]) return;
+        if ([actual isEqual:@"/collection"] && ![self.route[@"section"] boolValue] && [data[@"total"] isKindOfClass:NSNumber.class] && [data[@"total"] integerValue] > 0)
+            self.favoritesTotal = [data[@"total"] unsignedIntegerValue];
+        if ([actual isEqual:@"/favorites"] && [data[@"offset"] isKindOfClass:NSNumber.class] &&
+            [data[@"paging"] isKindOfClass:NSNumber.class]) {
+            NSUInteger offset = [data[@"offset"] unsignedIntegerValue];
+            if (self.offset != offset) self.scrollTop = YES;
+            self.offset = offset;
+            self.paging = [data[@"paging"] boolValue];
+        }
+        NSArray *items = ReadEntries(data[@"entries"]);
+        if (self.pendingSection) {
+            if (!items.count) return;
+            NSUInteger section = self.pendingSection;
+            self.pendingSection = 0;
+            [self send:@"library" to:view key:nil value:section];
+            return;
+        }
+        self.loading = NO;
+        self.errorText = nil;
+        self.entries = items;
+        if (![self.route[@"section"] boolValue] && self.offset == 0) {
+            if (items.count) [self.pages setObject:items forKey:path];
+            else [self.pages removeObjectForKey:path];
+        }
+        if ([path isEqual:@"/"] && !self.signedIn && items.count) {
+            [NSUserDefaults.standardUserDefaults setObject:items forKey:@"home"];
+        }
+        if (self.pendingSite && self.presented == view) {
+            NSString *mode = self.pendingSite;
+            self.pendingSite = nil;
+            [self send:mode to:view key:nil value:0];
+        }
+        if (self.requestedItem && items.count) {
+            NSDictionary *request = self.requestedItem;
+            self.requestedItem = nil;
+            [self startItem:request.count ? request : nil];
+        }
+        [self emit:@"draw" index:0];
+    } else if ([type isEqual:@"player"]) {
+        for (NSString *key in @[@"time",@"duration",@"volume",@"playing"]) {
+            if (![data[key] isKindOfClass:NSNumber.class] || !isfinite([data[key] doubleValue]) || [data[key] doubleValue] < 0) return;
+        }
+        if ([data[@"duration"] doubleValue] > 31536000 || [data[@"time"] doubleValue] > 31536000 || [data[@"volume"] doubleValue] > 1) return;
+        if (view != self.audio) {
+            if (![data[@"playing"] boolValue] || self.presented != view) return;
+            [self.audio pauseAllMediaPlaybackWithCompletionHandler:nil];
+            [self.audio removeFromSuperview];
+            self.audio = view;
+            self.selected = nil;
+        }
+        if (self.waitingForPlayer && [data[@"playing"] boolValue]) {
+            self.waitingForPlayer = NO;
+            if (self.selected[@"path"]) [self remember:self.selected];
+        }
+        self.playback = @{@"title":String(data[@"title"]), @"artist":String(data[@"artist"]), @"image":String(data[@"image"]),
+            @"time":data[@"time"], @"duration":data[@"duration"], @"volume":data[@"volume"], @"playing":data[@"playing"]};
+        [self updateTransport];
+    } else if ([type isEqual:@"show"]) [self showWeb:view];
+}
+
+- (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (view != self.catalogue || error.code == NSURLErrorCancelled) return;
+    self.loading = NO;
+    self.requestedItem = nil;
+    self.errorText = @"Не удалось загрузить Звук";
+    [self emit:@"draw" index:0];
+}
+
+- (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)error {
+    [self webView:view didFailNavigation:n withError:error];
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if (view == self.catalogue) {
+        self.loading = NO;
+        self.errorText = @"Страница закрылась";
+        [self emit:@"draw" index:0];
+    }
+    if (view == self.audio) {
+        if (view != self.catalogue) [view removeFromSuperview];
+        self.audio = nil;
+        self.selected = nil;
+        self.playback = nil;
+        [self updateTransport];
+    }
+}
+
+- (WKWebView *)webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration *)config
+    forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
+    if (!action.targetFrame && [action.request.URL.scheme isEqual:@"https"]) {
+        WKWebView *child = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,540,700) configuration:config];
+        child.UIDelegate = self;
+        self.popup = [[NSWindow alloc] initWithContentRect:child.frame
+            styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable
+            backing:NSBackingStoreBuffered defer:NO];
+        self.popup.releasedWhenClosed = NO;
+        self.popup.title = action.request.URL.host;
+        self.popup.contentView = child;
+        [self.popup center];
+        [self.popup makeKeyAndOrderFront:nil];
+        return child;
+    }
+    return nil;
+}
+- (void)webViewDidClose:(WKWebView *)view {
+    if (view == self.popup.contentView) [self.popup close];
+}
+@end
+
+void pulse_route(uint64_t page, const void *p, size_t n, const void *label, size_t length, uint64_t index) {
+    @autoreleasepool {
+        NSString *path = Text(p,n), *title = Text(label,length);
+        NSString *query = @"";
+        NSDictionary *requested = nil;
+        if (page == 1) {
+            query = [app.search.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (!query.length) return;
+            NSString *encoded = [query stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet];
+            path = [@"/search?query=" stringByAppendingString:encoded];
+            title = [NSString stringWithFormat:@"Поиск «%@»", query];
+        }
+        if (page == 6) {
+            if (index >= app.entries.count) return;
+            NSDictionary *row = app.entries[index];
+            if ([path isEqual:@"listen"]) requested = row;
+            path = row[@"path"];
+            title = row[@"title"];
+            if ([path hasPrefix:@"radio:"]) { page = 2; path = @"/radio"; title = @"Радио"; }
+            [app remember:row];
+        }
+        [app openRoute:@{@"page":@(page),@"path":path,@"title":title,@"query":query,@"section":@(page == 15 ? index : 0)} push:YES];
+        app.requestedItem = requested;
+    }
+}
+
+bool pulse_back(void) {
+    @autoreleasepool {
+        NSDictionary *previous = app.history.lastObject;
+        if (!previous) return false;
+        [app.history removeLastObject];
+        [app openRoute:previous push:NO];
+        return true;
+    }
+}
+void pulse_site(const void *p, size_t n) { @autoreleasepool { [app site:Text(p,n)]; } }
+void pulse_play(const void *p, size_t n, uint64_t index) { @autoreleasepool { [app play:Text(p,n) index:index]; } }

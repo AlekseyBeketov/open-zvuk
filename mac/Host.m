@@ -1,0 +1,254 @@
+#import "Pulse.h"
+
+Pulse *app;
+
+@implementation Pulse
+- (void)emit:(NSString *)command index:(NSUInteger)index {
+    if ([command isEqual:@"draw"] && [self.events.lastObject.firstObject isEqual:command]) return;
+    [self.events addObject:@[command, @(index)]];
+    if (self.events.count == 1) {
+        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
+            modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+    }
+}
+
+- (void)clicked:(ActionButton *)sender {
+    [self emit:sender.command index:sender.tag];
+}
+
+- (void)submit:(NSSearchField *)field {
+    if ([field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) {
+        [self.window makeFirstResponder:nil];
+        [self emit:@"search" index:0];
+    }
+}
+
+- (void)sliderChanged:(NSSlider *)slider {
+    [self emit:slider == self.progress ? @"seek" : @"volume" index:lround(10000 * slider.doubleValue)];
+}
+
+- (void)setupMenu {
+    NSMenu *bar = [NSMenu new];
+    NSMenu *main = [NSMenu new];
+    [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = main;
+    [main addItemWithTitle:@"Скрыть Пульс" action:@selector(hide:) keyEquivalent:@"h"];
+    [main addItemWithTitle:@"Завершить Пульс" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Правка"];
+    [bar addItemWithTitle:@"Правка" action:nil keyEquivalent:@""].submenu = edit;
+    [edit addItemWithTitle:@"Отменить" action:@selector(undo:) keyEquivalent:@"z"];
+    [edit addItemWithTitle:@"Вырезать" action:@selector(cut:) keyEquivalent:@"x"];
+    [edit addItemWithTitle:@"Копировать" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:@"Вставить" action:@selector(paste:) keyEquivalent:@"v"];
+    [edit addItemWithTitle:@"Выбрать всё" action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSMenu *window = [[NSMenu alloc] initWithTitle:@"Окно"];
+    [bar addItemWithTitle:@"Окно" action:nil keyEquivalent:@""].submenu = window;
+    [window addItemWithTitle:@"Свернуть" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [window addItemWithTitle:@"Закрыть" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSApp.mainMenu = bar;
+    NSApp.windowsMenu = window;
+}
+
+- (void)setup {
+    self.events = [NSMutableArray new];
+    [self setupService];
+    [self setupMenu];
+    NSRect screen = NSScreen.mainScreen.visibleFrame;
+    NSRect rect = NSMakeRect(0, 0, MIN(1210, screen.size.width - 55), MIN(842, screen.size.height - 44));
+    self.window = [[NSWindow alloc] initWithContentRect:rect
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable |
+                  NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
+        backing:NSBackingStoreBuffered defer:NO];
+    self.window.title = @"Пульс — Звук";
+    self.window.titleVisibility = NSWindowTitleHidden;
+    self.window.titlebarAppearsTransparent = YES;
+    self.window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    self.window.minSize = NSMakeSize(890, 636);
+    self.window.releasedWhenClosed = NO;
+    self.window.backgroundColor = Color(0x0b1410);
+    [self.window center];
+    [self.window setFrameAutosaveName:@"PulseWindow"];
+    self.root = Panel(nil, self.window.contentView.bounds, 0x0b1410);
+    self.window.contentView = self.root;
+    self.sidebar = Panel(self.root, NSZeroRect, 0x112019);
+    self.header = Panel(self.root, NSZeroRect, 0x0b1410);
+    self.player = Panel(self.root, NSZeroRect, 0x16291f);
+    self.scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    self.scroll.drawsBackground = YES;
+    self.scroll.backgroundColor = Color(0x0b1410);
+    self.scroll.hasVerticalScroller = YES;
+    self.scroll.scrollerStyle = NSScrollerStyleOverlay;
+    self.scroll.automaticallyAdjustsContentInsets = NO;
+    self.document = Panel(nil, NSZeroRect, 0x0b1410);
+    self.scroll.documentView = self.document;
+    self.stage = Panel(self.root, NSZeroRect, 0x0b1410);
+    self.stage.layer.masksToBounds = YES;
+    [self.root addSubview:self.scroll];
+
+    self.backButton = Button(self.header, NSMakeRect(24, 21, 34, 34), @"chevron.left", @"Назад  ⌘[", @"back", 0, @"icon");
+    Button(self.header, NSMakeRect(60, 21, 34, 34), @"arrow.clockwise", @"Обновить  ⌘R", @"refresh", 0, @"icon");
+    self.search = [[NSSearchField alloc] initWithFrame:NSMakeRect(108,20,390,36)];
+    self.search.placeholderString = @"Треки, исполнители, альбомы";
+    self.search.toolTip = @"Поиск  ⌘F";
+    self.search.font = [NSFont systemFontOfSize:15];
+    self.search.controlSize = NSControlSizeLarge;
+    self.search.sendsWholeSearchString = YES;
+    self.search.focusRingType = NSFocusRingTypeExterior;
+    self.search.target = self;
+    self.search.action = @selector(submit:);
+    self.search.accessibilityLabel = @"Поиск в Звуке";
+    [self.header addSubview:self.search];
+    self.notifications = Button(self.header, NSZeroRect, @"bell", @"Уведомления", @"notifications", 0, @"icon");
+    self.account = Button(self.header, NSMakeRect(0,20,116,36), @"person.crop.circle", @"Войти", @"login", 0, @"account");
+    self.window.delegate = self;
+    [self layout];
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
+        if (e.window != app.window && e.window != app.mini) return e;
+        NSString *key = e.charactersIgnoringModifiers.lowercaseString;
+        NSString *action = nil;
+        if (e.modifierFlags & NSEventModifierFlagCommand) {
+            if (e.keyCode == 3 || e.keyCode == 37) action = @"focus";
+            if (e.keyCode == 33) action = @"back";
+            if (e.keyCode == 15) action = @"refresh";
+            if (e.keyCode == 46 && e.modifierFlags & NSEventModifierFlagShift) action = @"mini";
+            if (![e.window.firstResponder isKindOfClass:NSTextView.class] && !app.web) {
+                if (e.keyCode == 123) action = @"previous";
+                if (e.keyCode == 124) action = @"next";
+            }
+        } else if (e.keyCode == 53 && app.web) action = @"hideSite";
+        else if (![e.window.firstResponder isKindOfClass:NSTextView.class] && !app.web && [key isEqual:@" "]) action = @"toggle";
+        if (!action) return e;
+        [app emit:action index:0];
+        return nil;
+    }];
+    [self.window makeKeyAndOrderFront:nil];
+    [self.window makeFirstResponder:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)layout {
+    CGFloat w = self.root.bounds.size.width, h = self.root.bounds.size.height;
+    self.sidebar.frame = NSMakeRect(0, 0, 208, h - 86);
+    self.header.frame = NSMakeRect(208, 0, w - 208, 76);
+    self.search.frame = NSMakeRect(108, 20, MIN(470, w - 548), 36);
+    self.notifications.frame = NSMakeRect(w - 402, 20, 36, 36);
+    self.account.frame = NSMakeRect(w - 356, 20, 116, 36);
+    self.player.frame = NSMakeRect(0, h - 86, w, 86);
+    self.scroll.frame = NSMakeRect(208, 76, w - 208, h - 162);
+    self.stage.frame = self.scroll.frame;
+}
+
+- (void)windowDidResize:(NSNotification *)note {
+    if (note.object != self.window) return;
+    [self layout];
+    if (!self.window.inLiveResize) [self emit:@"layout" index:0];
+}
+- (void)windowDidEndLiveResize:(NSNotification *)note { [self emit:@"layout" index:0]; }
+- (BOOL)windowShouldClose:(NSWindow *)window {
+    if (window == self.mini) { [self toggleMini]; return NO; }
+    if (window == self.window) { [window orderOut:nil]; return NO; }
+    return YES;
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
+    if (self.mini.visible) [self toggleMini];
+    else [self.window makeKeyAndOrderFront:nil];
+    return YES;
+}
+- (void)toggleMini {
+    if (self.mini.visible) {
+        [self.mini orderOut:nil];
+        [self.window makeKeyAndOrderFront:nil];
+        return;
+    }
+    if (!self.mini) {
+        self.mini = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,434,88)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView | NSWindowStyleMaskClosable
+            backing:NSBackingStoreBuffered defer:NO];
+        self.mini.titleVisibility = NSWindowTitleHidden;
+        self.mini.titlebarAppearsTransparent = YES;
+        self.mini.movableByWindowBackground = YES;
+        self.mini.level = NSFloatingWindowLevel;
+        self.mini.releasedWhenClosed = NO;
+        self.mini.delegate = self;
+        [self.mini center];
+        [self.mini setFrameAutosaveName:@"PulseMini"];
+        Canvas *content = Panel(nil, self.mini.contentView.bounds, 0x193124);
+        self.mini.contentView = content;
+        self.miniCover = Art(content, NSMakeRect(16, 29, 46, 46), 8);
+        self.miniTitle = Label(content, NSMakeRect(75, 31, 175, 20), @"", 15, @"bold");
+        self.miniArtist = Label(content, NSMakeRect(75, 53, 175, 20), @"", 13, @"muted");
+        Button(content, NSMakeRect(254,31,34,40), @"backward.fill", @"Предыдущий", @"previous", 0, @"icon");
+        self.miniToggle = Button(content, NSMakeRect(293,31,40,40), @"play.fill", @"Пауза или воспроизведение", @"toggle", 0, @"play");
+        Button(content, NSMakeRect(338,31,34,40), @"forward.fill", @"Следующий", @"next", 0, @"icon");
+        Button(content, NSMakeRect(388,31,32,40), @"arrow.up.left.and.arrow.down.right", @"Развернуть", @"mini", 0, @"icon");
+    }
+    [self updateTransport];
+    [self.window orderOut:nil];
+    [self.mini makeKeyAndOrderFront:nil];
+}
+@end
+
+void pulse_open(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        app = [Pulse new];
+        NSApp.delegate = app;
+        [NSApp finishLaunching];
+        NSURL *icon = [NSBundle.mainBundle URLForResource:@"Pulse" withExtension:@"icns"];
+        if (icon) NSApp.applicationIconImage = [[NSImage alloc] initWithContentsOfURL:icon];
+        [app setup];
+    }
+}
+
+// Block in AppKit between events, including while a network request is in flight.
+uint64_t pulse_event(void *dest, size_t capacity) {
+    for (;;) {
+        @autoreleasepool {
+            [NSApp updateWindows];
+            if (app.events.count) {
+                NSArray *event = app.events.firstObject;
+                [app.events removeObjectAtIndex:0];
+                app.argument = [event[1] unsignedIntegerValue];
+                NSData *data = [event[0] dataUsingEncoding:NSUTF8StringEncoding];
+                if (data.length > capacity) continue;
+                memcpy(dest, data.bytes, data.length);
+                return data.length;
+            }
+            NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture
+                inMode:NSDefaultRunLoopMode dequeue:YES];
+            if (event) [NSApp sendEvent:event];
+        }
+    }
+}
+uint64_t pulse_argument(void) { return app.argument; }
+double pulse_width(void) { return app.root.bounds.size.width; }
+double pulse_height(void) { return app.root.bounds.size.height; }
+uint64_t pulse_status(void) { return app.audio != nil; }
+uint64_t pulse_offset(void) { return app.offset; }
+uint64_t pulse_total(void) { return app.favoritesTotal; }
+bool pulse_paging(void) { return app.paging; }
+uint64_t pulse_count(void) { return app.entries.count; }
+uint64_t pulse_kind(uint64_t index) { return [app.entries[index][@"kind"] unsignedIntegerValue]; }
+uint64_t pulse_current(void) { return [app.route[@"page"] unsignedIntegerValue]; }
+
+void pulse_local(const void *p, size_t n, uint64_t index) {
+    @autoreleasepool {
+        NSString *command = Text(p,n);
+        if ([command isEqual:@"focus"]) {
+            if (app.mini.visible) [app toggleMini];
+            [app.window makeFirstResponder:app.search];
+            [app.search selectText:nil];
+        } else if ([command isEqual:@"mini"]) [app toggleMini];
+        else if ([command isEqual:@"refresh"]) [app refresh];
+        else if ([command isEqual:@"earlier"] || [command isEqual:@"later"]) {
+            [app send:command to:app.catalogue key:nil value:0];
+        }
+        else if ([command isEqual:@"reveal"] && index < app.entries.count) {
+            NSString *key = app.entries[index][@"path"];
+            [app showWeb:app.catalogue];
+            [app send:@"reveal" to:app.catalogue key:key value:0];
+        }
+        else if ([command isEqual:@"save"]) [app toggleSaved:index];
+    }
+}
