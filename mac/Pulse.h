@@ -25,7 +25,10 @@
 @property(strong) NSMutableArray<NSDictionary *> *history;
 @property(strong) NSArray<NSDictionary *> *entries;
 @property(strong) NSDictionary *route, *selected, *playback, *requestedItem;
-@property(strong) WKWebView *catalogue, *audio, *presented;
+@property(strong) WKWebView *catalogue, *audio, *presented, *challengeView;
+@property(strong) WKWebsiteDataStore *bookStore;
+@property(copy) NSDictionary *catalogueRoute;
+@property(copy) NSArray *catalogueItems;
 @property(strong) WKContentWorld *world;
 @property(strong) NSCache *pages;
 @property(copy) NSString *script, *playbackScript, *errorText, *pendingSite;
@@ -51,6 +54,7 @@
 - (void)play:(NSString *)command index:(NSUInteger)index;
 - (void)showWeb:(WKWebView *)view;
 - (void)refresh;
+- (void)serviceError:(NSString *)message;
 - (void)toggleSaved:(NSUInteger)index;
 - (void)remember:(NSDictionary *)item;
 - (void)setupService;

@@ -40,9 +40,17 @@
             catalogue();
         }
     }
-    let timer;
+    let timer, verification = false;
     function catalogue() {
         timer = null;
+        const blocked = /убедиться, что имеем дело именно с вами|пройдите проверку, чтобы получить доступ/i.test(document.body.textContent);
+        if (blocked) {
+            if (!verification) post({type: "verification"});
+            verification = true;
+            return;
+        }
+        if (verification) previous = "";
+        verification = false;
         // The intermediate sign-in redirect also uses the catalogue URL.
         if (!document.querySelector('a[href="/radio"], a[href="/search"], [role=searchbox], [class*="BaseCard_root"]')) return;
         const entries = new Map();
@@ -121,7 +129,8 @@
         const payload = {
             type: "catalog",
             path: location.pathname,
-            login: !document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') && !!findLogin(),
+            login: document.querySelector('[class*="ProfileDropdown_triggerWrapper"]') ? false : findLogin() ? true : null,
+            query: location.pathname === "/search" ? new URLSearchParams(location.search).get("query") : null,
             total: Number(document.querySelector('[class*="FavoriteTrackStaticCard_root"]')?.innerText.match(/(\d+)\s+трек/)?.[1] || 0),
             offset, paging: !!pageTimer, entries: rows
         };
@@ -138,12 +147,12 @@
     }
     const observer = new MutationObserver(changes => {
         if (changes.some(c => [...c.addedNodes, ...c.removedNodes].some(n =>
-            n.nodeType === 1 && (n.matches("a,img,button,[data-entity-id]") || n.querySelector("a,img,button"))))) schedule();
+            n.nodeType === 1 && (n.matches("a,img,button,[data-entity-id],iframe") || n.querySelector("a,img,button,iframe"))))) schedule();
     });
     observer.observe(document.body, {subtree: true, childList: true});
     schedule();
     window.addEventListener("load", schedule, {once: true});
-    window.addEventListener("pageshow", schedule);
+    window.addEventListener("pageshow", () => { previous = ""; schedule(); });
 
     let chosenPath = "";
     document.addEventListener("pulse:state", event => {
@@ -197,6 +206,10 @@
 
     globalThis.pulseCommand = (command, key, value) => {
         switch (command) {
+            case "snapshot":
+                previous = "";
+                catalogue();
+                return true;
             case "library": {
                 const label = {2: "Альбомы", 3: "Исполнители", 4: "Плейлисты"}[value];
                 const header = all(document, '[class*="BlockHeader_root"]').find(h => lines(h)[0] === label);

@@ -10,6 +10,10 @@ static void startTests(void) {
     app.saved = @[];
     after(1.2, ^{
         check(app.entries.count == 2, @"local catalogue");
+        WKWebView *firstPage = app.catalogue;
+        [app openRoute:app.route push:YES];
+        check(app.catalogue == firstPage && !app.loading && !app.history.count, @"repeat route without reload");
+        check(firstPage.configuration.websiteDataStore.persistent, @"persistent WebKit session");
         [app emit:@"save" index:0];
         [app emit:@"play" index:0];
     });
@@ -56,6 +60,21 @@ static void startTests(void) {
     });
     after(5.6, ^{
         check(![app.playback[@"playing"] boolValue] && !app.mini.visible, @"pause after navigation");
+        [app emit:@"home" index:0];
+    });
+    after(6.1, ^{
+        check(app.catalogue == app.audio && app.entries.count == 2, @"reuse player after local screen");
+        [app.catalogue evaluateJavaScript:@"document.body.insertAdjacentHTML('beforeend', '<button id=challenge>Пройдите проверку, чтобы получить доступ</button>')" completionHandler:nil];
+    });
+    after(6.7, ^{
+        check(app.web && app.challengeView == app.catalogue, @"verification shown in original view");
+        NSUInteger generation = app.generation;
+        [app refresh];
+        check(app.generation == generation, @"verification never retried automatically");
+        [app.catalogue evaluateJavaScript:@"document.querySelector('#challenge').remove()" completionHandler:nil];
+    });
+    after(7.4, ^{
+        check(!app.web && !app.challengeView && !app.errorText, @"return to native screen after verification");
         exit(0);
     });
 }

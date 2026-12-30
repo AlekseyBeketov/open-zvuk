@@ -58,8 +58,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     // The signed-in catalogue currently redirects the books index to /404.
     // Read the public index only. Individual books open with the usual account.
-    config.websiteDataStore = [self.route[@"page"] integerValue] == 3 ?
-        WKWebsiteDataStore.nonPersistentDataStore : WKWebsiteDataStore.defaultDataStore;
+    if ([self.route[@"page"] integerValue] == 3) {
+        if (!self.bookStore) self.bookStore = WKWebsiteDataStore.nonPersistentDataStore;
+        config.websiteDataStore = self.bookStore;
+    } else config.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     WKUserContentController *bridge = config.userContentController;
     [bridge addScriptMessageHandler:self contentWorld:self.world name:@"pulse"];
@@ -91,7 +93,31 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     [self emit:@"draw" index:0];
 }
 
+- (void)serviceError:(NSString *)message {
+    self.errorText = message;
+    self.loading = NO;
+    self.requestedItem = nil;
+    self.waitingForPlayer = NO;
+    [self updateTransport];
+    [self emit:@"draw" index:0];
+}
+
 - (void)openRoute:(NSDictionary *)route push:(BOOL)push {
+    [self openRoute:route push:push reload:NO];
+}
+
+- (void)openRoute:(NSDictionary *)route push:(BOOL)push reload:(BOOL)reload {
+    NSUInteger page = [route[@"page"] unsignedIntegerValue];
+    BOOL local = page == 4 || page == 5;
+    if (!local && self.challengeView) {
+        [self showWeb:self.challengeView];
+        return;
+    }
+    if (!reload && !self.errorText && [self.route isEqual:route]) {
+        [self site:@"close"];
+        self.scrollTop = YES;
+        return;
+    }
     if (push && self.route && ![self.route isEqual:route]) {
         [self.history addObject:self.route];
         if (self.history.count > 80) [self.history removeObjectAtIndex:0];
@@ -108,24 +134,43 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.paging = NO;
     self.backButton.enabled = self.history.count > 0;
     self.search.stringValue = route[@"query"] ?: @"";
-    NSUInteger page = [route[@"page"] unsignedIntegerValue];
-    if (page == 4 || page == 5) {
+    if (local) {
         self.entries = page == 4 ? self.saved : self.recent;
         return;
     }
     NSString *path = route[@"path"];
+    if (!reload && [self.catalogueRoute isEqual:route] && self.catalogueItems) {
+        self.entries = self.catalogueItems;
+        self.pendingSection = 0;
+        [self send:@"snapshot" to:self.catalogue key:nil value:0];
+        return;
+    }
     self.entries = self.pendingSection ? @[] : [self.pages objectForKey:path] ?: @[];
     self.loading = YES;
-    if (self.catalogue != self.audio) {
-        [self.catalogue stopLoading];
-        [self.catalogue removeFromSuperview];
+    self.catalogueRoute = route;
+    self.catalogueItems = nil;
+    BOOL persistent = page != 3;
+    BOOL reuse = self.catalogue && self.catalogue != self.audio &&
+        self.catalogue.configuration.websiteDataStore.persistent == persistent;
+    if (!reuse) {
+        if (self.catalogue != self.audio) {
+            [self.catalogue stopLoading];
+            [self.catalogue removeFromSuperview];
+        }
+        self.catalogue = [self makePage];
+        // Detached pages can stall before playback. Keep the player mounted.
+        [self.stage addSubview:self.catalogue];
     }
-    self.catalogue = [self makePage];
-    // Detached WebKit pages can stall before their first playing event.
-    // Keep the live player in the window, under the opaque AppKit catalogue.
-    [self.stage addSubview:self.catalogue];
     NSURL *url = [NSURL URLWithString:[Base stringByAppendingString:path]];
-    [self.catalogue loadRequest:[NSURLRequest requestWithURL:url]];
+    WKBackForwardListItem *cached = nil;
+    if (reuse && !reload && !self.pendingSection && page != 7 && page != 8 &&
+        ![self.catalogue.URL isEqual:url]) {
+        for (WKBackForwardListItem *entry in self.catalogue.backForwardList.backList.reverseObjectEnumerator) {
+            if ([entry.URL isEqual:url]) { cached = entry; break; }
+        }
+    }
+    if (cached) [self.catalogue goToBackForwardListItem:cached];
+    else [self.catalogue loadRequest:[NSURLRequest requestWithURL:url]];
     if (page == 12) {
         // Notifications are displayed directly, without a catalogue message.
         self.loading = NO;
@@ -143,9 +188,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 }
 
 - (void)refresh {
-    if (self.web) [self.presented reload];
+    if (self.challengeView) [self showWeb:self.challengeView];
+    else if (self.web) [self.presented reload];
     else {
-        [self openRoute:self.route push:NO];
+        [self openRoute:self.route push:NO reload:YES];
         [self emit:@"draw" index:0];
     }
 }
@@ -168,12 +214,13 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 }
 
 - (void)send:(NSString *)command to:(WKWebView *)view key:(NSString *)key value:(double)value {
-    if (!view || !ServiceURL(view.URL)) { [self showWeb:view]; return; }
+    if (self.challengeView == view && view) { [self showWeb:view]; return; }
+    if (!view || !ServiceURL(view.URL)) { [self serviceError:@"Дождись загрузки Звука"]; return; }
     [view callAsyncJavaScript:@"return globalThis.pulseCommand?.(cmd,key,value) === true"
         arguments:@{@"cmd":command,@"key":key ?: @"",@"value":@(value)}
         inFrame:nil inContentWorld:self.world completionHandler:^(id result, NSError *error) {
             if (view != self.catalogue && view != self.audio) return;
-            if (error || ![result isEqual:@YES]) [self showWeb:view];
+            if (error || ![result isEqual:@YES]) [self serviceError:@"Команда пока недоступна в Звуке"];
         }];
 }
 
@@ -237,7 +284,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         if (request == self.playRequest && self.waitingForPlayer) {
             self.waitingForPlayer = NO;
             [self updateTransport];
-            [self showWeb:self.audio];
+            [self serviceError:@"Звук не подтвердил запуск плеера"];
         }
     });
 }
@@ -248,24 +295,37 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"verification"]) {
+        self.challengeView = view;
+        self.pendingSite = nil;
+        [self serviceError:@"Звук просит подтвердить вход"];
+        [self showWeb:view];
+        return;
+    }
     if ([type isEqual:@"catalog"]) {
-        if (view != self.catalogue) return;
+        if (view == self.challengeView) {
+            self.challengeView = nil;
+            if (self.presented == view) [self emit:@"hideSite" index:0];
+        }
+        if (view != self.catalogue || ![self.route isEqual:self.catalogueRoute]) return;
+        NSString *path = self.route[@"path"];
+        NSString *actual = String(data[@"path"]);
+        BOOL radio = [path isEqual:@"/radio"] && [actual isEqual:@"/popular/radio"];
+        NSURL *expected = [NSURL URLWithString:[Base stringByAppendingString:path]];
+        if (!radio && ![actual isEqual:expected.path]) return;
+        if ([actual isEqual:@"/search"] && ![String(data[@"query"]) isEqual:self.route[@"query"]]) return;
         BOOL wasSignedIn = self.signedIn;
         if ([self.route[@"page"] integerValue] != 3 && [data[@"login"] isKindOfClass:NSNumber.class]) {
             self.signedIn = ![data[@"login"] boolValue];
             self.account.title = self.signedIn ? @"  Профиль" : @"  Войти";
             self.account.toolTip = self.account.accessibilityLabel = self.signedIn ? @"Профиль" : @"Войти";
             if (wasSignedIn != self.signedIn) {
+                if (self.signedIn && self.presented == view && !self.pendingSite) [self emit:@"hideSite" index:0];
                 self.favoritesTotal = 0;
                 [self.pages removeAllObjects];
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:@"home"];
             }
         }
-        NSString *path = self.route[@"path"];
-        NSString *actual = String(data[@"path"]);
-        BOOL radio = [path isEqual:@"/radio"] && [actual isEqual:@"/popular/radio"];
-        NSString *basePath = [path componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"?#"]].firstObject;
-        if (!radio && ![actual isEqual:basePath]) return;
         if ([actual isEqual:@"/collection"] && ![self.route[@"section"] boolValue] && [data[@"total"] isKindOfClass:NSNumber.class] && [data[@"total"] integerValue] > 0)
             self.favoritesTotal = [data[@"total"] unsignedIntegerValue];
         if ([actual isEqual:@"/favorites"] && [data[@"offset"] isKindOfClass:NSNumber.class] &&
@@ -285,7 +345,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         }
         self.loading = NO;
         self.errorText = nil;
-        self.entries = items;
+        self.entries = self.catalogueItems = items;
         if (![self.route[@"section"] boolValue] && self.offset == 0) {
             if (items.count) [self.pages setObject:items forKey:path];
             else [self.pages removeObjectForKey:path];
@@ -323,7 +383,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         self.playback = @{@"title":String(data[@"title"]), @"artist":String(data[@"artist"]), @"image":String(data[@"image"]),
             @"time":data[@"time"], @"duration":data[@"duration"], @"volume":data[@"volume"], @"playing":data[@"playing"]};
         [self updateTransport];
-    } else if ([type isEqual:@"show"]) [self showWeb:view];
+    } else if ([type isEqual:@"show"]) [self serviceError:@"Плеер не смог продолжить воспроизведение"];
 }
 
 - (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
@@ -339,7 +399,9 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if (view == self.challengeView) self.challengeView = nil;
     if (view == self.catalogue) {
+        self.catalogueItems = nil;
         self.loading = NO;
         self.errorText = @"Страница закрылась";
         [self emit:@"draw" index:0];
@@ -397,7 +459,9 @@ void pulse_route(uint64_t page, const void *p, size_t n, const void *label, size
             [app remember:row];
         }
         [app openRoute:@{@"page":@(page),@"path":path,@"title":title,@"query":query,@"section":@(page == 15 ? index : 0)} push:YES];
-        app.requestedItem = requested;
+        if (requested && !app.loading && [app.route[@"path"] isEqual:path] && !app.challengeView)
+            [app startItem:requested];
+        else if (!app.challengeView) app.requestedItem = requested;
     }
 }
 
