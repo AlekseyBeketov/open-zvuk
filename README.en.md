@@ -8,11 +8,13 @@ Pulse is a free, independent, open-source project created out of appreciation fo
 
 ## Install and update
 
-1. Download `Pulse-0.4.0-arm64.zip` from [release 0.4.0](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.4.0). A SHA-256 checksum is available alongside the archive.
+1. Download `Pulse-0.5.0-arm64.zip` from [release 0.5.0](https://github.com/AlekseyBeketov/open-zvuk/releases/tag/v0.5.0). A SHA-256 checksum is available alongside the archive.
 2. Unzip and move `Пульс.app` to Applications. Quit Pulse with ⌘Q before updating. This build has an ad hoc signature and has not been notarized by Apple. macOS may ask for confirmation on first launch. Keep Gatekeeper enabled.
 3. Choose **Войти** and sign in on Zvuk’s page. Pulse has a persistent WebKit profile separate from your browser. If Zvuk asks you to verify your identity, complete the check manually in the same window. Zvuk controls session expiry and verification.
 
 ## Using Pulse
+
+- **Compact mode:** shrink the window to a third of the screen. The sidebar becomes an on-demand drawer, and playback controls, catalogue and settings adapt to the available width. ⌥⌘1 toggles the right third of the screen and restores the previous window size.
 
 The app’s interface is in Russian.
 
@@ -30,6 +32,7 @@ The app’s interface is in Russian.
 | Space | Play or pause |
 | ⌘← and ⌘→ | Previous and next |
 | ⌘⇧M | Mini player |
+| ⌥⌘1 | Right third / restore window size |
 | ⌘, | Settings |
 | ⌘[ and ⌘R | Back and refresh |
 | Esc | Leave the sign-in view |

@@ -8,8 +8,8 @@
     <key>CFBundleDisplayName</key><string>Пульс</string>
     <key>CFBundleDevelopmentRegion</key><string>ru</string>
     <key>CFBundleIconFile</key><string>Pulse.icns</string>
-    <key>CFBundleShortVersionString</key><string>0.4.0</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>0.5.0</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Alex Beketov. Независимый фан-проект. Сервис принадлежит ООО «Звук».</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
