@@ -8,7 +8,7 @@ bundle="out/Пульс.app"
 plutil -lint "$bundle/Contents/Info.plist"
 test "$(lipo -archs "$bundle/Contents/MacOS/Pulse")" = arm64
 ditto -c -k --norsrc --noextattr --noqtn --keepParent "$bundle" "out/$archive"
-check=$(mktemp -d out/.verify.XXXXXX)
+check=$(mktemp -d "$PWD/out/.verify.XXXXXX")
 trap 'rm -rf "$check"' EXIT
 ditto -x -k "out/$archive" "$check"
 codesign --verify --strict "$check/Пульс.app"
