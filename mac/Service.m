@@ -412,6 +412,14 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         [self emit:@"draw" index:0];
         return;
     }
+    if ([type isEqual:@"flowClosed"] && view == self.catalogue && [self.route[@"page"] integerValue] == 0) {
+        if ([self.flowSettings[@"modal"] boolValue]) {
+            self.flowSettings = nil;
+            [self closeFlow];
+            [self emit:@"draw" index:0];
+        }
+        return;
+    }
     if ([type isEqual:@"flowRejected"] && view == self.catalogue && [self.route[@"page"] integerValue] == 0) {
         PulseLog(CommandUnavailable, 16);
         self.pendingFlow = NO;

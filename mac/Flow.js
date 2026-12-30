@@ -2,9 +2,17 @@
 // existing flow dialog. Never post page text, account details or URLs.
 (() => {
     if (location.origin !== "https://zvuk.com") return;
-    const text = el => (el?.textContent || "").replace(/\s+/g, " ").trim();
+    const clean = value => (value || "").replace(/\s+/g, " ").trim();
+    const text = el => clean(el?.textContent);
+    const visible = el => {
+        const rect = el?.getBoundingClientRect();
+        return !!rect && rect.width > 0 && rect.height > 0;
+    };
     const find = (root, name) => [...root.querySelectorAll("button,[role=button],label,a,div,span")]
-        .find(el => text(el) === name && el.getBoundingClientRect().width);
+        .find(el => text(el) === name && visible(el));
+    const actionButton = (root, ...names) => [...root.querySelectorAll("button,[role=button]")]
+        .find(el => visible(el) && (names.includes(text(el)) || names.includes(clean(el.getAttribute("aria-label")))));
+    const flowSheet = () => [...document.querySelectorAll('[class*="WaveSettingsModal_wrapper"]')].find(visible);
     const pressed = el => el.matches(':checked,[aria-checked=true],[aria-pressed=true],[aria-selected=true]') ||
         !!el.querySelector('input:checked,[aria-checked=true],[data-state="checked"]') || /(?:_|\s)(?:active|selected|checked|chosen)(?:_|\s|$)/i.test(el.className) ||
         getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)";
@@ -15,12 +23,18 @@
     let dialog, play, pad, slider, moodPoint, sliderPoint, choices = [], last = "";
     let pending = null, rejected = false, modal = false, expand;
     function locate() {
-        const sheet = document.querySelector('[class*="WaveSettingsModal_wrapper"]');
+        const sheet = flowSheet();
         modal = !!sheet;
-        play = sheet ? find(sheet, "Применить") : find(document, "Запустить поток");
-        dialog = sheet || play?.closest('[class*="Settings_wrapper"]') || play?.parentElement;
+        // While the flow is playing, the same settings form can stay mounted
+        // without the initial "Запустить поток" action.
+        const inline = [...document.querySelectorAll('[class*="Settings_wrapper"]')]
+            .find(el => visible(el) && text(el).includes("Популярность"));
+        const start = actionButton(document, "Запустить поток");
+        dialog = sheet || inline || start?.closest('[class*="Settings_wrapper"]') || start?.parentElement;
         while (dialog && !text(dialog).includes("Популярность")) dialog = dialog.parentElement;
-        if (!dialog || !play || dialog === document.body) return false;
+        if (!dialog || !visible(dialog) || dialog === document.body) return false;
+        play = actionButton(dialog, modal ? "Применить" : "Запустить поток");
+        if (modal && !play) return false;
         expand = dialog.querySelector('button[class*="Settings_genreButton"]');
         pad = dialog.querySelector('[class*="TrackpadMood_trackpad__"]') || [...dialog.querySelectorAll("div,section,canvas,svg")].filter(el => {
             const rect = el.getBoundingClientRect();
@@ -38,7 +52,7 @@
         const inputs = dialog.querySelectorAll('[class*="WaveSettingsModal_checkboxRoot"],[class*="WaveSettingsModal_radioRoot"]');
         choices = inputs.length ? [...inputs].map(el => ({name:text(el), el})) :
             [...genres, ...languages].map(name => ({name, el: find(dialog, name)})).filter(c => c.el);
-        return true;
+        return !!expand || choices.length > 0;
     }
     function position(area, marker, vertical = false) {
         if (!area || !marker) return 0.5;
@@ -88,31 +102,29 @@
             pending = null;
             rejected = false;
             if (publish()) return true;
-            const button = find(document, "Настроить");
-            if (!button) return false;
+            const button = actionButton(document, "Настроить", "Настроить поток");
+            if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return false;
             button.click();
+        } else if (action === "flowCancel") {
+            const sheet = flowSheet();
+            if (!sheet) { pending = null; rejected = false; last = ""; return true; }
+            pending = state => !state.modal;
+            const close = sheet.querySelector('button[aria-label*="акрыть"],button[class*="close" i]');
+            if (close) close.click();
+            else document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true}));
         } else {
             if (!locate()) return false;
             if (pending) return false;
-            if (action === "flowCancel") {
-                if (modal) {
-                    const close = dialog.querySelector('button[aria-label*="акрыть"],button[class*="close" i]');
-                    if (close) close.click();
-                    else document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true}));
-                }
-                return true;
-            }
             if (action === "flowExpand") {
                 if (!expand) return false;
                 pending = state => state.modal;
                 expand.click();
             } else if (action === "flowApply") {
-                if (!modal || rejected || play.disabled) return false;
+                if (!modal || rejected || !play || play.disabled || play.getAttribute("aria-disabled") === "true") return false;
                 pending = state => !state.modal;
                 play.click();
             } else if (action === "flowStart") {
-                if (modal || rejected) return false;
-                if (play.disabled) return false;
+                if (modal || rejected || !play || play.disabled || play.getAttribute("aria-disabled") === "true") return false;
                 play.click();
                 return true;
             } else if (action === "flowChoice") {
@@ -156,10 +168,23 @@
     globalThis.pulseFlow = (action, key, value) => {
         const run = async () => {
             if (!apply(action,key,value)) return false;
-            if (action === "flowStart" || action === "flowCancel") return true;
+            if (action === "flowStart" || (action === "flowCancel" && !flowSheet())) {
+                pending = null;
+                return true;
+            }
             for (let i=0; i<16; i++) {
                 await new Promise(resolve => setTimeout(resolve, i ? 100 : 60));
                 if (publish() && !pending) return true;
+                // Applying can close both the modal and the inline editor.
+                // Observe the closure rather than reporting a failed command
+                // solely because there's no settings snapshot to publish.
+                if ((action === "flowApply" || action === "flowCancel") && !flowSheet()) {
+                    pending = null;
+                    rejected = false;
+                    last = "";
+                    if (action === "flowApply") window.webkit.messageHandlers.pulse.postMessage({type:"flowClosed"});
+                    return true;
+                }
             }
             pending = null;
             rejected = true;
@@ -172,6 +197,6 @@
         return queue;
     };
     globalThis.pulseReadFlow = () => {
-        if (dialog?.isConnected || pending || document.querySelector('[class*="WaveSettingsModal_wrapper"]')) publish();
+        if (dialog?.isConnected || pending || flowSheet()) publish();
     };
 })();
