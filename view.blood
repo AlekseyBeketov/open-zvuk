@@ -29,7 +29,7 @@ fn sidebar(s: State) needs { Desktop } {
     if s.web {
         nav(bottom, "arrow.uturn.left", "Вернуться", "site", true)
     } else {
-        nav(bottom, "safari", "Сайт Звука", "site", false)
+        nav(bottom, "gearshape", "Настройки", "preferences", false)
     }
     Desktop.finish(0.0)
 }

@@ -31,6 +31,8 @@ Pulse *app;
     NSMenu *bar = [NSMenu new];
     NSMenu *main = [NSMenu new];
     [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = main;
+    [main addItemWithTitle:@"Настройки…" action:@selector(showPreferences:) keyEquivalent:@","].target = self;
+    [main addItem:NSMenuItem.separatorItem];
     [main addItemWithTitle:@"Скрыть Пульс" action:@selector(hide:) keyEquivalent:@"h"];
     [main addItemWithTitle:@"Завершить Пульс" action:@selector(terminate:) keyEquivalent:@"q"];
     NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Правка"];
@@ -50,6 +52,8 @@ Pulse *app;
 
 - (void)setup {
     self.events = [NSMutableArray new];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"logging": @YES}];
+    PulseLog(PulseStarted, [NSBundle.mainBundle.infoDictionary[@"CFBundleVersion"] integerValue]);
     [self setupService];
     [self setupMenu];
     NSRect screen = NSScreen.mainScreen.visibleFrame;
@@ -240,6 +244,7 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
             [app.window makeFirstResponder:app.search];
             [app.search selectText:nil];
         } else if ([command isEqual:@"mini"]) [app toggleMini];
+        else if ([command isEqual:@"preferences"]) [app showPreferences:nil];
         else if ([command isEqual:@"refresh"]) [app refresh];
         else if ([command isEqual:@"earlier"] || [command isEqual:@"later"]) {
             [app send:command to:app.catalogue key:nil value:0];

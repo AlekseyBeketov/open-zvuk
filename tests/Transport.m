@@ -14,6 +14,18 @@ static void startTests(void) {
         [app openRoute:app.route push:YES];
         check(app.catalogue == firstPage && !app.loading && !app.history.count, @"repeat route without reload");
         check(firstPage.configuration.websiteDataStore.persistent, @"persistent WebKit session");
+        [app showPreferences:nil];
+        check(app.preferences.visible, @"native preferences");
+        NSButton *switcher = [NSButton new];
+        switcher.state = NSControlStateValueOn;
+        [app changeLogging:switcher];
+        NSData *logged = [NSData dataWithContentsOfURL:PulseLogFile()];
+        check(logged.length > 0, @"diagnostics written in test profile");
+        switcher.state = NSControlStateValueOff;
+        [app changeLogging:switcher];
+        PulseLog(LoadFailed, -9876);
+        check([logged isEqual:[NSData dataWithContentsOfURL:PulseLogFile()]], @"disabled logging writes nothing");
+        [app.preferences close];
         [app emit:@"save" index:0];
         [app emit:@"play" index:0];
     });

@@ -109,7 +109,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         Desktop.play(action, index)
         return
     }
-    else if action == "focus" || action == "mini" || action == "refresh" || action == "save" ||
+    else if action == "preferences" || action == "focus" || action == "mini" || action == "refresh" || action == "save" ||
             action == "earlier" || action == "later" {
         Desktop.local(action, index)
         return

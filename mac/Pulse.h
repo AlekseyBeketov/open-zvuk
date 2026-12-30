@@ -14,6 +14,7 @@
 
 @interface Pulse : NSObject <NSWindowDelegate, NSApplicationDelegate>
 @property(strong) NSWindow *window, *mini, *popup;
+@property(strong) NSPanel *preferences;
 @property(strong) Canvas *root, *sidebar, *player, *document, *header, *surface, *stage;
 @property(strong) NSScrollView *scroll;
 @property(strong) NSSearchField *search;
@@ -59,6 +60,18 @@
 - (void)remember:(NSDictionary *)item;
 - (void)setupService;
 - (void)send:(NSString *)command to:(WKWebView *)view key:(NSString *)key value:(double)value;
+@end
+
+typedef NS_ENUM(NSUInteger, PulseEvent) {
+    PulseStarted, PageLoaded, HistoryRestored, PageReused, LoginRequired, LoginConfirmed,
+    VerificationRequired, VerificationCompleted, LoadTimedOut, LoadFailed,
+    WebProcessTerminated, PlaybackStarted, PlaybackTimedOut, CommandUnavailable, LoggingEnabled
+};
+void PulseLog(PulseEvent event, NSInteger code);
+NSURL *PulseLogFile(void);
+@interface Pulse (Preferences)
+- (void)showPreferences:(id)sender;
+- (void)changeLogging:(NSButton *)button;
 @end
 
 extern Pulse *app;

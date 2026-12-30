@@ -140,6 +140,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     NSString *path = route[@"path"];
     if (!reload && [self.catalogueRoute isEqual:route] && self.catalogueItems) {
+        PulseLog(PageReused, page);
         self.entries = self.catalogueItems;
         self.pendingSection = 0;
         [self send:@"snapshot" to:self.catalogue key:nil value:0];
@@ -169,6 +170,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             if ([entry.URL isEqual:url]) { cached = entry; break; }
         }
     }
+    PulseLog(cached ? HistoryRestored : PageLoaded, page);
     if (cached) [self.catalogue goToBackForwardListItem:cached];
     else [self.catalogue loadRequest:[NSURLRequest requestWithURL:url]];
     if (page == 12) {
@@ -181,6 +183,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         if (generation == self.generation && self.loading) {
             self.loading = NO;
             self.requestedItem = nil;
+            PulseLog(LoadTimedOut, page);
             self.errorText = @"Звук долго отвечает";
             [self emit:@"draw" index:0];
         }
@@ -220,7 +223,10 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         arguments:@{@"cmd":command,@"key":key ?: @"",@"value":@(value)}
         inFrame:nil inContentWorld:self.world completionHandler:^(id result, NSError *error) {
             if (view != self.catalogue && view != self.audio) return;
-            if (error || ![result isEqual:@YES]) [self serviceError:@"Команда пока недоступна в Звуке"];
+            if (error || ![result isEqual:@YES]) {
+                PulseLog(CommandUnavailable, error.code);
+                [self serviceError:@"Команда пока недоступна в Звуке"];
+            }
         }];
 }
 
@@ -284,6 +290,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         if (request == self.playRequest && self.waitingForPlayer) {
             self.waitingForPlayer = NO;
             [self updateTransport];
+            PulseLog(PlaybackTimedOut, 0);
             [self serviceError:@"Звук не подтвердил запуск плеера"];
         }
     });
@@ -296,6 +303,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
     if ([type isEqual:@"verification"]) {
+        PulseLog(VerificationRequired, 0);
         self.challengeView = view;
         self.pendingSite = nil;
         [self serviceError:@"Звук просит подтвердить вход"];
@@ -304,6 +312,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     }
     if ([type isEqual:@"catalog"]) {
         if (view == self.challengeView) {
+            PulseLog(VerificationCompleted, 0);
             self.challengeView = nil;
             if (self.presented == view) [self emit:@"hideSite" index:0];
         }
@@ -320,6 +329,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
             self.account.title = self.signedIn ? @"  Профиль" : @"  Войти";
             self.account.toolTip = self.account.accessibilityLabel = self.signedIn ? @"Профиль" : @"Войти";
             if (wasSignedIn != self.signedIn) {
+                PulseLog(self.signedIn ? LoginConfirmed : LoginRequired, 0);
                 if (self.signedIn && self.presented == view && !self.pendingSite) [self emit:@"hideSite" index:0];
                 self.favoritesTotal = 0;
                 [self.pages removeAllObjects];
@@ -378,6 +388,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         }
         if (self.waitingForPlayer && [data[@"playing"] boolValue]) {
             self.waitingForPlayer = NO;
+            PulseLog(PlaybackStarted, 0);
             if (self.selected[@"path"]) [self remember:self.selected];
         }
         self.playback = @{@"title":String(data[@"title"]), @"artist":String(data[@"artist"]), @"image":String(data[@"image"]),
@@ -390,6 +401,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     if (view != self.catalogue || error.code == NSURLErrorCancelled) return;
     self.loading = NO;
     self.requestedItem = nil;
+    PulseLog(LoadFailed, error.code);
     self.errorText = @"Не удалось загрузить Звук";
     [self emit:@"draw" index:0];
 }
@@ -399,6 +411,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    PulseLog(WebProcessTerminated, 0);
     if (view == self.challengeView) self.challengeView = nil;
     if (view == self.catalogue) {
         self.catalogueItems = nil;
