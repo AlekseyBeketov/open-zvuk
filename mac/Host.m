@@ -13,7 +13,82 @@ Pulse *app;
 }
 
 - (void)clicked:(ActionButton *)sender {
+    if (sender == self.account && self.signedIn && !self.challengeView) { [self accountMenu]; return; }
     [self emit:sender.command index:sender.tag];
+}
+
+- (void)openOfficialLink:(NSMenuItem *)item {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:item.representedObject]];
+}
+
+- (void)aboutPulse:(id)sender {
+    NSAlert *notice = [NSAlert new];
+    notice.messageText = [NSString stringWithFormat:@"Пульс %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
+    notice.informativeText = @"Бесплатный фан-проект с открытым кодом. Автор не получает дохода и не собирает данные пользователей.\n\nСервис принадлежит ООО «Звук». Проект независим от Звука и Сбера. Музыка и обложки принадлежат правообладателям. Вход и воспроизведение обслуживает Звук.";
+    [notice addButtonWithTitle:@"Закрыть"];
+    [notice addButtonWithTitle:@"Звук ↗"];
+    [notice addButtonWithTitle:@"Сбер ↗"];
+    [notice addButtonWithTitle:@"Права и лицензии"];
+    [notice beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        NSURL *url = nil;
+        if (result == NSAlertSecondButtonReturn) url = [NSURL URLWithString:@"https://zvuk.com/"];
+        if (result == NSAlertThirdButtonReturn) url = [NSURL URLWithString:@"https://www.sberbank.ru/ru/person"];
+        if (result == NSAlertFirstButtonReturn + 3) url = [NSBundle.mainBundle URLForResource:@"NOTICE" withExtension:@"md"];
+        if (url) [NSWorkspace.sharedWorkspace openURL:url];
+    }];
+}
+
+- (void)manageLogin:(id)sender {
+    if (!self.catalogue.configuration.websiteDataStore.persistent) {
+        [self emit:@"home" index:0];
+        [self emit:@"manageLogin" index:0];
+    } else [self site:@"profile"];
+}
+
+- (void)accountMenu {
+    NSMenu *menu = [NSMenu new];
+    [menu addItemWithTitle:@"Вход в Звук выполнен" action:nil keyEquivalent:@""];
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:@"Управление входом…" action:@selector(manageLogin:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Настройки Пульса…" action:@selector(showPreferences:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"О Пульсе…" action:@selector(aboutPulse:) keyEquivalent:@""].target = self;
+    [menu addItem:NSMenuItem.separatorItem];
+    for (NSArray *link in @[@[@"Официальный Звук ↗", @"https://zvuk.com/"],
+                           @[@"Условия Звука ↗", @"https://zvuk.com/terms"],
+                           @[@"Конфиденциальность ↗", @"https://zvuk.com/privacy-policy"]]) {
+        NSMenuItem *item = [menu addItemWithTitle:link[0] action:@selector(openOfficialLink:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = link[1];
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,0) inView:self.account];
+}
+
+- (void)entryAction:(NSMenuItem *)item {
+    NSDictionary *entry = item.representedObject;
+    NSUInteger index = [self.entries indexOfObjectIdenticalTo:entry];
+    if (index == NSNotFound) return;
+    if (item.tag == 1) [self emit:@"open" index:index];
+    else if (item.tag == 2) [self emit:@"like" index:index];
+    else {
+        NSPasteboard *board = NSPasteboard.generalPasteboard;
+        [board clearContents];
+        [board setString:[@"https://zvuk.com" stringByAppendingString:entry[@"path"]] forType:NSPasteboardTypeString];
+    }
+}
+
+- (void)entryMenu:(NSUInteger)index {
+    NSDictionary *entry = self.entries[index];
+    NSMenu *menu = [NSMenu new];
+    NSInteger like = [entry[@"like"] integerValue];
+    NSArray *titles = @[@"Открыть трек", like == 2 ? @"Убрать из любимого" : @"В любимое", @"Скопировать ссылку Звука"];
+    for (NSInteger i = 0; i < 3; i++) {
+        if (i == 1 && !like) continue;
+        NSMenuItem *item = [menu addItemWithTitle:titles[i] action:@selector(entryAction:) keyEquivalent:@""];
+        item.target = self;
+        item.tag = i + 1;
+        item.representedObject = entry;
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
 }
 
 - (void)submit:(NSSearchField *)field {
@@ -35,6 +110,7 @@ Pulse *app;
     NSMenu *bar = [NSMenu new];
     NSMenu *main = [NSMenu new];
     [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = main;
+    [main addItemWithTitle:@"О Пульсе" action:@selector(aboutPulse:) keyEquivalent:@""].target = self;
     [main addItemWithTitle:@"Настройки…" action:@selector(showPreferences:) keyEquivalent:@","].target = self;
     [main addItem:NSMenuItem.separatorItem];
     [main addItemWithTitle:@"Скрыть Пульс" action:@selector(hide:) keyEquivalent:@"h"];
@@ -269,9 +345,7 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
             [app send:command to:app.catalogue key:app.entries[index][@"path"] value:0];
         }
         else if ([command isEqual:@"reveal"] && index < app.entries.count) {
-            NSString *key = app.entries[index][@"path"];
-            [app showWeb:app.catalogue];
-            [app send:@"reveal" to:app.catalogue key:key value:0];
+            [app entryMenu:index];
         }
         else if ([command isEqual:@"save"]) [app toggleSaved:index];
     }

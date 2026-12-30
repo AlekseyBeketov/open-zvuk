@@ -246,19 +246,17 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         self.presented = nil;
         return;
     }
-    WKWebView *view = [mode isEqual:@"now"] && self.audio ? self.audio : self.catalogue;
-    [self showWeb:view];
-    if ([mode isEqual:@"login"]) {
-        if (self.signedIn && [mode isEqual:@"login"]) mode = @"profile";
-        if (self.loading) self.pendingSite = mode;
-        else [self send:mode to:view key:nil value:0];
-    }
+    if (![mode isEqual:@"login"] && ![mode isEqual:@"profile"]) return;
+    if (self.challengeView) { [self showWeb:self.challengeView]; return; }
+    if (self.signedIn && [mode isEqual:@"login"]) { [self accountMenu]; return; }
+    [self showWeb:self.catalogue];
+    if (self.loading) self.pendingSite = mode;
+    else [self send:mode to:self.catalogue key:nil value:0];
 }
 
 - (void)play:(NSString *)command index:(NSUInteger)index {
     if (![command isEqual:@"play"] && ![command isEqual:@"flow"]) {
         if (self.audio) [self send:command to:self.audio key:nil value:MIN(1.0, index / 10000.0)];
-        else if ([command isEqual:@"toggle"]) [self site:@"site"];
         return;
     }
     NSDictionary *item = nil;
@@ -411,7 +409,8 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         if (self.pendingSite && self.presented == view) {
             NSString *mode = self.pendingSite;
             self.pendingSite = nil;
-            [self send:mode to:view key:nil value:0];
+            if (self.signedIn && [mode isEqual:@"login"]) [self emit:@"hideSite" index:0];
+            else [self send:mode to:view key:nil value:0];
         }
         if (self.requestedItem && items.count) {
             NSDictionary *request = self.requestedItem;
@@ -476,7 +475,7 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
 
 - (WKWebView *)webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration *)config
     forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
-    if (!action.targetFrame && [action.request.URL.scheme isEqual:@"https"]) {
+    if (self.web && !action.targetFrame && [action.request.URL.scheme isEqual:@"https"]) {
         WKWebView *child = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,540,700) configuration:config];
         child.UIDelegate = self;
         self.popup = [[NSWindow alloc] initWithContentRect:child.frame

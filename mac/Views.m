@@ -294,7 +294,7 @@ static void Player(void) {
     app.cover = Art(app.player, NSMakeRect(24,16,54,54), 9);
     app.trackTitle = Label(app.player, NSMakeRect(92,23,x-114,21), @"", 15, @"title");
     app.artist = Label(app.player, NSMakeRect(92,46,x-114,20), @"", 13, @"muted");
-    Button(app.player, NSMakeRect(18,12,x-32,62), @"", @"Открыть плеер Звука", @"now", 0, @"overlay");
+    Button(app.player, NSMakeRect(18,12,x-32,62), @"", @"Мини-плеер", @"mini", 0, @"overlay");
     app.elapsed = Label(app.player, NSMakeRect(x,57,46,19), @"", 12, @"muted");
     app.length = Label(app.player, NSMakeRect(x+span-46,57,46,19), @"", 12, @"muted");
     app.length.alignment = NSTextAlignmentRight;
@@ -364,7 +364,7 @@ void pulse_item(uint64_t index, double x, double y, double width, bool row, cons
         Button(app.surface, NSMakeRect(x-4,y-4,width+8,row ? 52 : size+58), @"",
             [NSString stringWithFormat:@"%@ · %@", title, subtitle], command, index, @"overlay");
         if (row && ![command isEqual:@"playSaved"]) {
-            Button(app.surface, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью в Звуке",
+            Button(app.surface, NSMakeRect(x+width-69,y+7,29,29), @"ellipsis", @"Действия с записью",
                 @"reveal", index, @"icon");
         }
         BOOL saved = [[app.saved valueForKey:@"path"] containsObject:entry[@"path"]];
@@ -427,11 +427,11 @@ void pulse_finish(double height) {
                 page == 4 ? @"Сохраняй треки и альбомы значком закладки" :
                 page == 5 ? @"Здесь появятся недавно открытые альбомы и треки" :
                 page == 12 ? (app.signedIn ? @"В этом разделе пока нет уведомлений" : @"Войди в Звук, чтобы увидеть уведомления") :
-                page == 1 ? @"По этому запросу ничего не найдено" : @"Продолжить в плеере Звука");
+                page == 1 ? @"По этому запросу ничего не найдено" : @"В этом разделе пока нет записей");
             Label(app.document, NSMakeRect(32,height,width-64,26),message,16,@"muted");
             if (app.errorText) Button(app.document, NSMakeRect(32,height+44,154,40), @"arrow.clockwise", @"Повторить", @"refresh",0,@"account");
-            if (!app.loading && page != 4 && page != 5)
-                Button(app.document, NSMakeRect(app.errorText ? 196 : 32,height+44,164,40),@"safari",@"Открыть Звук",@"site",0,@"account");
+            if (!app.loading && (!app.signedIn || app.challengeView) && page != 4 && page != 5)
+                Button(app.document, NSMakeRect(app.errorText ? 196 : 32,height+44,195,40),@"person.crop.circle",app.challengeView ? @"Пройти проверку" : @"Войти",@"login",0,@"account");
             height += 120;
         }
         app.document.frame = NSMakeRect(0,0,width,MAX(height,app.scroll.bounds.size.height));

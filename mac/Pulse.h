@@ -40,6 +40,8 @@
 @property BOOL paging, loading, web, signedIn, scrollTop, waitingForPlayer;
 @property NSUInteger notificationTab;
 @property NSUInteger argument, generation, playRequest, pendingSection, offset, favoritesTotal;
+- (void)accountMenu;
+- (void)entryMenu:(NSUInteger)index;
 - (void)setup;
 - (void)emit:(NSString *)command index:(NSUInteger)index;
 - (void)clicked:(ActionButton *)sender;

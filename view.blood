@@ -41,7 +41,7 @@ fn sidebar(s: State) needs { Desktop } {
     }
     let bottom = Desktop.height() - 132.0
     if s.web {
-        nav(bottom, "arrow.uturn.left", "Вернуться", "site", true)
+        nav(bottom, "arrow.uturn.left", "Вернуться", "hideSite", true)
     } else {
         nav(bottom, "gearshape", "Настройки", "preferences", false)
     }
@@ -206,7 +206,7 @@ fn catalog(s: State, available: f64) needs { Desktop } {
                 let total = Desktop.total()
                 let caption = if total > 0 { "Любимое · ${total}" } else { "Любимое" }
                 Desktop.button(32.0, y, 185.0, 40.0, "heart.fill", caption, "favorites", 0, "primary")
-                Desktop.button(226.0, y, 176.0, 40.0, "slider.horizontal.3", "В Звуке", "site", 0, "account")
+                Desktop.button(226.0, y, 176.0, 40.0, "bookmark", "Сохранённое", "saved", 0, "account")
                 y += 66.0
             }
             let expanded = s.page >= 2 && s.page != 7

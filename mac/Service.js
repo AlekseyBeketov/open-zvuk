@@ -99,6 +99,11 @@
         function add(node, kind, path, title, subtitle, image, duration = "", extra = {}) {
             if (!title || entries.has(path) || (!favoritePage() && entries.size >= 300)) return;
             entries.set(path, {kind, path, title, subtitle, image, duration, ...extra});
+            if (kind === 1 && !extra.like && likeButton(node)) {
+                const button = likeButton(node);
+                entries.get(path).like = button.getAttribute("aria-pressed") === "true" ||
+                    /active|liked|selected|убрать/i.test(button.className + " " + button.getAttribute("aria-label")) ? 2 : 1;
+            }
             nodes.set(path, node);
         }
 
@@ -275,6 +280,7 @@
             }
             case "earlier": page(-1); return true;
             case "later": page(1); return true;
+            case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "login": return click(findLogin());
             case "settings":
             case "flowChoice":
@@ -283,14 +289,6 @@
             case "flowReset":
             case "flowStart":
                 return globalThis.pulseFlow(command, key, value);
-            case "reveal": {
-                const row = targets.get(key);
-                if (!row?.isConnected) return false;
-                row.scrollIntoView({block: "center"});
-                row.animate([{backgroundColor: "rgba(70, 235, 136, .4)"}, {backgroundColor: "transparent"}], 1750);
-                return true;
-            }
-            case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "flow":
                 if (document.body.innerText.includes("Настроить поток")) return globalThis.pulseFlow("flowStart");
                 chosenPath = "";

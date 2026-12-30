@@ -86,12 +86,12 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         Desktop.local(action, index)
         return
     }
-    else if action == "site" || action == "login" || action == "now" {
-        if action == "login" && (s.page == 3 || s.page == 4 || s.page == 5) {
+    else if action == "manageLogin" { Desktop.site("profile") }
+    else if action == "login" {
+        if s.page == 3 || s.page == 4 || s.page == 5 {
             navigate(mut s, 0, "/", "Главная", 0)
         }
-        s.web = !s.web || action != "site"
-        if s.web { Desktop.site(action) } else { Desktop.site("close") }
+        Desktop.site("login")
     }
     else if action == "showSite" { s.web = true }
     else if action == "hideSite" {
@@ -104,7 +104,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         else if tracks.len() > 0 {
             if s.page == 4 || s.page == 5 { navigate(mut s, 6, "listen", "", tracks[0]) }
             else { Desktop.play("play", tracks[0]) }
-        } else { Desktop.site("site") }
+        } else { Desktop.local("focus", 0) }
     }
     else if action == "play" || action == "flow" || action == "toggle" ||
             action == "next" || action == "previous" || action == "seek" ||
