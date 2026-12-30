@@ -23,6 +23,16 @@ static void startTests(void) {
     app.saved = @[];
     step(1.2, ^{
         check(app.entries.count == 2, @"local catalogue");
+        NSMutableArray<ActionButton *> *rows = [NSMutableArray new];
+        for (ActionButton *b in app.document.subviews)
+            if ([b isKindOfClass:ActionButton.class] && [b.command isEqual:@"play"]) [rows addObject:b];
+        check(rows.count == 2, @"track hit targets");
+        // Scrolling can replace a tracking area before AppKit sends mouseExited.
+        [rows[0] mouseEntered:nil];
+        [rows[0] updateTrackingAreas];
+        [rows[1] mouseEntered:nil];
+        check(CGColorEqualToColor(rows[0].layer.backgroundColor, rows[0].restColor.CGColor), @"no stale row hover after scrolling");
+        check(app.cover.imageScaling == NSImageScaleProportionallyUpOrDown, @"proportional artwork");
         WKWebView *firstPage = app.catalogue;
         [app openRoute:app.route push:YES];
         check(app.catalogue == firstPage && !app.loading && !app.history.count, @"repeat route without reload");

@@ -15,8 +15,16 @@ NSImage *Symbol(NSString *name, CGFloat size) {
 - (BOOL)isFlipped { return YES; }
 @end
 
+// AppKit can discard an area during scrolling without sending mouseExited.
+static __weak ActionButton *hover;
 @implementation ActionButton
+- (void)clearHover {
+    if (hover != self) return;
+    self.layer.backgroundColor = self.restColor.CGColor;
+    hover = nil;
+}
 - (void)updateTrackingAreas {
+    [self clearHover];
     if (self.tracking) [self removeTrackingArea:self.tracking];
     self.tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
@@ -25,9 +33,12 @@ NSImage *Symbol(NSString *name, CGFloat size) {
     [super updateTrackingAreas];
 }
 - (void)mouseEntered:(NSEvent *)event {
-    if (self.enabled) self.layer.backgroundColor = self.overColor.CGColor;
+    if (!self.enabled || (event && event.trackingArea != self.tracking)) return;
+    [hover clearHover];
+    hover = self;
+    self.layer.backgroundColor = self.overColor.CGColor;
 }
-- (void)mouseExited:(NSEvent *)event { self.layer.backgroundColor = self.restColor.CGColor; }
+- (void)mouseExited:(NSEvent *)event { [self clearHover]; }
 - (void)resetCursorRects {
     if (self.enabled) [self addCursorRect:self.bounds cursor:NSCursor.pointingHandCursor];
 }
@@ -59,6 +70,7 @@ NSTextField *Label(NSView *parent, NSRect frame, NSString *title, CGFloat size, 
 ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *title, NSString *command, NSInteger tag, NSString *style) {
     ActionButton *b = [[ActionButton alloc] initWithFrame:NSIntegralRect(rect)];
     b.bordered = NO;
+    b.imageScaling = NSImageScaleProportionallyDown;
     b.wantsLayer = YES;
     b.target = app;
     b.action = @selector(clicked:);
@@ -99,10 +111,10 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
         b.title = [NSString stringWithFormat:more ? @"%@  " : nav ? @" %@" : @"  %@", title];
         if (nav) {
             b.alignment = NSTextAlignmentLeft;
-            NSImage *padded = [[NSImage alloc] initWithSize:NSMakeSize(38, 23)];
+            NSImage *padded = [[NSImage alloc] initWithSize:NSMakeSize(38, 26)];
             NSImage *glyph = b.image;
             [padded lockFocus];
-            [glyph drawAtPoint:NSMakePoint(22 - glyph.size.width/2, (23-glyph.size.height)/2)
+            [glyph drawAtPoint:NSMakePoint(22 - glyph.size.width/2, floor((26-glyph.size.height)/2))
                 fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
             [padded unlockFocus];
             padded.template = YES;
@@ -156,12 +168,14 @@ ActionButton *Button(NSView *parent, NSRect rect, NSString *symbol, NSString *ti
 @end
 
 NSImageView *Art(NSView *parent, NSRect frame, CGFloat corner) {
-    CoverView *view = [[CoverView alloc] initWithFrame:NSIntegralRect(frame)];
+    frame.origin = NSMakePoint(round(frame.origin.x), round(frame.origin.y));
+    frame.size = NSMakeSize(round(frame.size.width), round(frame.size.height));
+    CoverView *view = [[CoverView alloc] initWithFrame:frame];
     view.wantsLayer = YES;
     view.layer.backgroundColor = Color(0x1d2b24).CGColor;
     view.layer.cornerRadius = corner;
     view.layer.masksToBounds = YES;
-    view.imageScaling = NSImageScaleAxesIndependently;
+    view.imageScaling = NSImageScaleProportionallyUpOrDown;
     [parent addSubview:view];
     return view;
 }
