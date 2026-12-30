@@ -37,6 +37,14 @@ static __weak ActionButton *hover;
     [hover clearHover];
     hover = self;
     self.layer.backgroundColor = self.overColor.CGColor;
+    if ([self.command isEqual:@"reveal"] || [self.command isEqual:@"playerMenu"]) {
+        NSUInteger request = app.menuRequest;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 220*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            if (self == hover && request == app.menuRequest && self.window.keyWindow &&
+                NSPointInRect([self convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil], self.visibleRect))
+                [app showTrackMenu:self hover:YES];
+        });
+    }
 }
 - (void)mouseExited:(NSEvent *)event { [self clearHover]; }
 - (void)resetCursorRects {
@@ -325,6 +333,7 @@ static void Player(void) {
     app.artist = Label(app.player, NSMakeRect(92,46,x-170,20), @"", 13, @"muted");
     Button(app.player, NSMakeRect(18,12,x-94,62), @"", @"Мини-плеер", @"mini", 0, @"overlay");
     Button(app.player, NSMakeRect(x-76,26,32,34), @"heart", @"В любимое", @"playerLike", 0, @"icon");
+    Button(app.player, NSMakeRect(x-42,26,32,34), @"ellipsis", @"Действия с треком", @"playerMenu", 0, @"icon");
     app.elapsed = Label(app.player, NSMakeRect(x,57,46,19), @"", 12, @"muted");
     app.length = Label(app.player, NSMakeRect(x+span-46,57,46,19), @"", 12, @"muted");
     app.length.alignment = NSTextAlignmentRight;

@@ -73,6 +73,22 @@ static void startTests(void) {
         }
         [app.preferences close];
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
+        [app.audio callAsyncJavaScript:@"return await pulseTrackMenu('/track/10',true,1)" arguments:@{}
+            inFrame:nil inContentWorld:app.world completionHandler:^(NSDictionary *info, NSError *error) {
+                check(!error && [info[@"lists"] count]==2 && [info[@"album"] boolValue], @"hover resolves real menu structure");
+                NSMenu *menu = [app trackMenu:info context:@{@"player":@YES,@"path":@"/track/10"}];
+                check([menu itemAtIndex:0].submenu.numberOfItems==2 && [menu itemAtIndex:3].submenu.numberOfItems==2,
+                    @"native playlist and sharing submenus");
+                [app.audio callAsyncJavaScript:@"return await pulseTrackAction(1,'playlist',1)" arguments:@{}
+                    inFrame:nil inContentWorld:app.world completionHandler:^(id ok, NSError *err) {
+                        check(!err && [ok isEqual:@YES],@"selected playlist dispatched");
+                    }];
+            }];
+    });
+    step(.8, ^{
+        [app.audio evaluateJavaScript:@"document.body.dataset.added" completionHandler:^(id value, NSError *error) {
+            check([value isEqual:@"Вечер"], @"correct destination playlist");
+        }];
         [app emit:@"repeat" index:0];
         [app emit:@"shuffle" index:0];
         [app emit:@"playerLike" index:0];

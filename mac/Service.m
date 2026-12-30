@@ -47,7 +47,9 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
     self.script = [NSString stringWithContentsOfURL:script encoding:NSUTF8StringEncoding error:nil];
     NSURL *flow = [NSBundle.mainBundle URLForResource:@"Flow" withExtension:@"js"];
     NSString *flowCode = [NSString stringWithContentsOfURL:flow encoding:NSUTF8StringEncoding error:nil];
-    self.script = [flowCode stringByAppendingString:self.script];
+    NSURL *actions = [NSBundle.mainBundle URLForResource:@"TrackMenu" withExtension:@"js"];
+    NSString *menuCode = [NSString stringWithContentsOfURL:actions encoding:NSUTF8StringEncoding error:nil];
+    self.script = [NSString stringWithFormat:@"%@\n%@\n%@", flowCode,menuCode,self.script];
     NSURL *playback = [NSBundle.mainBundle URLForResource:@"Playback" withExtension:@"js"];
     NSURL *equalizer = [NSBundle.mainBundle URLForResource:@"Equalizer" withExtension:@"js"];
     NSString *eq = [NSString stringWithContentsOfURL:equalizer encoding:NSUTF8StringEncoding error:nil];
@@ -351,6 +353,14 @@ static NSArray *Updated(NSArray *list, NSDictionary *item, BOOL add) {
         ![message.body isKindOfClass:NSDictionary.class] || (view != self.catalogue && view != self.audio)) return;
     NSDictionary *data = message.body;
     NSString *type = String(data[@"type"]);
+    if ([type isEqual:@"album"] && !self.web && !self.challengeView) {
+        NSString *path = String(data[@"path"]);
+        if ([path rangeOfString:@"^/release/[0-9]+/?$" options:NSRegularExpressionSearch].location != NSNotFound) {
+            self.albumPath = path;
+            [self emit:@"album" index:0];
+        }
+        return;
+    }
     if ([type isEqual:@"modes"] && view == self.audio && self.playback) {
         NSMutableDictionary *state = self.playback.mutableCopy;
         state[@"shuffle"] = @([data[@"shuffle"] isEqual:@YES]);
@@ -606,7 +616,11 @@ void pulse_route(uint64_t page, const void *p, size_t n, const void *label, size
             path = [@"/search?query=" stringByAppendingString:encoded];
             title = [NSString stringWithFormat:@"Поиск «%@»", query];
         }
-        if (page == 6) {
+        if (page == 6 && [path isEqual:@"album"]) {
+            if (!app.albumPath) return;
+            path = app.albumPath;
+            app.albumPath = nil;
+        } else if (page == 6) {
             if (index >= app.entries.count) return;
             NSDictionary *row = app.entries[index];
             if ([path isEqual:@"listen"]) requested = row;

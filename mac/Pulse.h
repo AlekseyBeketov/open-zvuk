@@ -10,6 +10,7 @@
 @property(strong) NSColor *restColor;
 @property(strong) NSColor *overColor;
 @property(strong) NSTrackingArea *tracking;
+- (void)clearHover;
 @end
 
 @interface Pulse : NSObject <NSWindowDelegate, NSApplicationDelegate>
@@ -58,7 +59,9 @@
 @property(strong) NSMutableDictionary<NSNumber *,NSNumber *> *shelfOffsets;
 - (void)catalogueScrolled:(NSNotification *)note;
 - (void)accountMenu;
-- (void)entryMenu:(NSUInteger)index;
+@property NSUInteger menuRequest;
+@property BOOL menuActive;
+@property(copy) NSString *albumPath;
 - (void)setup;
 - (void)emit:(NSString *)command index:(NSUInteger)index;
 - (void)clicked:(ActionButton *)sender;
@@ -77,6 +80,11 @@
 - (void)renderFlow;
 - (void)closeFlow;
 - (void)flowAction:(NSString *)command index:(NSUInteger)index;
+@end
+
+@interface Pulse (TrackMenu)
+- (void)showTrackMenu:(ActionButton *)anchor hover:(BOOL)hover;
+- (NSMenu *)trackMenu:(NSDictionary *)info context:(NSDictionary *)context;
 @end
 
 @interface Pulse (Views)

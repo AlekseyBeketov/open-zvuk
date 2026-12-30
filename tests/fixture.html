@@ -60,6 +60,30 @@ if (location.pathname === "/favorites") {
 if (location.pathname === "/") {
     const current = document.querySelector('[data-entity-id="10"]');
     current.insertAdjacentHTML("beforeend", '<button class="LikeButton" aria-pressed="false"></button>');
+    const menuButton = document.createElement('button');
+    menuButton.className = 'Controls_menuButton';
+    current.append(menuButton);
+    menuButton.onclick = () => {
+        const old = document.querySelector(".DropdownMenu_content");
+        if (old) { old.remove(); return; }
+        const menu = document.createElement('div');
+        menu.className = 'DropdownMenu_content';
+        menu.innerHTML = '<div><span class="Text_text">Добавить в плейлист</span></div><div>Поток по треку</div>' +
+            '<div>Перейти к альбому</div><div>Не нравится</div>';
+        menu.firstChild.onmouseover = () => {
+            const list = document.createElement('div');
+            list.className = 'DropdownMenu_addToPlaylist';
+            for (const name of ["Поездка","Вечер"]) {
+                const item = document.createElement('div');
+                item.className = 'Item_item';
+                item.textContent = name;
+                item.onclick = () => { document.body.dataset.added = name; menu.remove(); };
+                list.append(item);
+            }
+            menu.firstChild.append(list);
+        };
+        document.body.append(menu);
+    };
     const heart = current.querySelector(".LikeButton");
     heart.onclick = () => heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") !== "true"));
     document.querySelector('[data-entity-id="11"] button').onclick = () => document.body.dataset.random = "11";

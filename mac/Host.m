@@ -14,6 +14,10 @@ Pulse *app;
 
 - (void)clicked:(ActionButton *)sender {
     if (sender == self.account && self.signedIn && !self.challengeView) { [self accountMenu]; return; }
+    if ([sender.command isEqual:@"reveal"] || [sender.command isEqual:@"playerMenu"]) {
+        [self showTrackMenu:sender hover:NO];
+        return;
+    }
     [self emit:sender.command index:sender.tag];
 }
 
@@ -61,34 +65,6 @@ Pulse *app;
         item.representedObject = link[1];
     }
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,0) inView:self.account];
-}
-
-- (void)entryAction:(NSMenuItem *)item {
-    NSDictionary *entry = item.representedObject;
-    NSUInteger index = [self.entries indexOfObjectIdenticalTo:entry];
-    if (index == NSNotFound) return;
-    if (item.tag == 1) [self emit:@"open" index:index];
-    else if (item.tag == 2) [self emit:@"like" index:index];
-    else {
-        NSPasteboard *board = NSPasteboard.generalPasteboard;
-        [board clearContents];
-        [board setString:[@"https://zvuk.com" stringByAppendingString:entry[@"path"]] forType:NSPasteboardTypeString];
-    }
-}
-
-- (void)entryMenu:(NSUInteger)index {
-    NSDictionary *entry = self.entries[index];
-    NSMenu *menu = [NSMenu new];
-    NSInteger like = [entry[@"like"] integerValue];
-    NSArray *titles = @[@"Открыть трек", like == 2 ? @"Убрать из любимого" : @"В любимое", @"Скопировать ссылку Звука"];
-    for (NSInteger i = 0; i < 3; i++) {
-        if (i == 1 && !like) continue;
-        NSMenuItem *item = [menu addItemWithTitle:titles[i] action:@selector(entryAction:) keyEquivalent:@""];
-        item.target = self;
-        item.tag = i + 1;
-        item.representedObject = entry;
-    }
-    [menu popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
 }
 
 - (void)submit:(NSSearchField *)field {
@@ -351,9 +327,6 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         }
         else if ([command isEqual:@"like"] && index < app.entries.count) {
             [app changeLike:app.entries[index] inView:app.catalogue];
-        }
-        else if ([command isEqual:@"reveal"] && index < app.entries.count) {
-            [app entryMenu:index];
         }
     }
 }

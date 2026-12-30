@@ -308,6 +308,7 @@
         const like = likeState(likeButton(player)) || likeState(likeButton(row));
         return {path, like, title: title || lastEntries.get(path)?.title || "", node: row || player};
     }
+    installTrackMenu({getRow: key => targets.get(key), currentTrack, playerRoot, clean, click, post});
     function reportModes() {
         const {path, like} = currentTrack();
         post({type:"modes", shuffle, repeat, path, like});

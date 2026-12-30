@@ -84,10 +84,7 @@ fn handle(mut s: State, action: str, index: u64) needs { Desktop } {
         else if Desktop.back() { s.page = Desktop.current() }
     }
     else if action == "filter" { s.filter = index; Desktop.reset_scroll() }
-    else if action == "reveal" {
-        Desktop.local(action, index)
-        return
-    }
+    else if action == "album" { navigate(mut s, 6, "album", "Альбом", 0) }
     else if action == "manageLogin" { Desktop.site("profile") }
     else if action == "login" {
         if s.page == 3 || s.page == 5 || s.page == 16 {
