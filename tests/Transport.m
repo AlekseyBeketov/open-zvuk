@@ -175,17 +175,19 @@ static void startTests(void) {
     });
     step(0.8, ^{
         check(!app.web && app.notificationTab == 2 && [app.entries.firstObject[@"kind"] integerValue] == 5, @"filter notifications");
-        [app emit:@"settings" index:0];
+        [app emit:@"home" index:0];
+    });
+    step(1.0, ^{
+        check(!app.flowPanel && [app.route[@"page"] isEqual:@0], @"quick flow on home");
+        [app emit:@"flowOpen" index:0];
     });
     step(1.7, ^{
-        check(!app.web && [app.flowSettings[@"options"] count] == 4, @"native flow settings");
+        check(!app.web && app.flowPanel.visible && [app.route[@"page"] isEqual:@0] && [app.flowSettings[@"options"] count] == 4, @"native flow settings");
         [app emit:@"flowMood" index:700 * 1001 + 250];
-    });
-    step(0.8, ^{
-        check(fabs([app.flowSettings[@"x"] doubleValue]-.7) < .02 && fabs([app.flowSettings[@"y"] doubleValue]-.25) < .02, @"mood from page");
         [app emit:@"flowPopularity" index:800];
     });
     step(0.8, ^{
+        check(fabs([app.flowSettings[@"x"] doubleValue]-.7) < .02 && fabs([app.flowSettings[@"y"] doubleValue]-.25) < .02, @"mood from page");
         check(fabs([app.flowSettings[@"popularity"] doubleValue]-.8)<.01, @"popularity from page");
         [app emit:@"flowExpand" index:0];
     });

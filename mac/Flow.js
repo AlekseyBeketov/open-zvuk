@@ -72,15 +72,17 @@
         if (frame.width <= 80) return false;
         const clientX = frame.left + frame.width * unit(x);
         const clientY = frame.top + frame.height * unit(y);
-        const target = marker || control;
-        const event = {clientX, clientY, bubbles: true, cancelable: true, view: window, pointerId: 1, pointerType: "mouse"};
+        // A click belongs to the pad beneath the pointer. The thumb itself
+        // is offset and receives drag gestures in some desktop layouts.
+        const target = control.querySelector('[class*="TrackpadMood_pad"]') || marker || control;
+        const event = {clientX, clientY, bubbles: true, cancelable: true, view: window, pointerId: 1, pointerType: "mouse", isPrimary:true, button:0};
         for (const kind of ["pointerdown", "mousedown", "pointermove", "mousemove", "pointerup", "mouseup", "click"]) {
             const Type = kind.startsWith("pointer") ? PointerEvent : MouseEvent;
             target.dispatchEvent(new Type(kind, {...event, buttons: /down|move/.test(kind) ? 1 : 0}));
         }
         return true;
     }
-    globalThis.pulseFlow = (action, key, value) => {
+    function apply(action, key, value) {
         if (action === "settings") {
             last = "";
             pending = null;
@@ -92,15 +94,24 @@
         } else {
             if (!locate()) return false;
             if (pending) return false;
+            if (action === "flowCancel") {
+                if (modal) {
+                    const close = dialog.querySelector('button[aria-label*="акрыть"],button[class*="close" i]');
+                    if (close) close.click();
+                    else document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true}));
+                }
+                return true;
+            }
             if (action === "flowExpand") {
                 if (!expand) return false;
+                pending = state => state.modal;
                 expand.click();
             } else if (action === "flowApply") {
                 if (!modal || rejected || play.disabled) return false;
+                pending = state => !state.modal;
                 play.click();
             } else if (action === "flowStart") {
-                if (modal) return false;
-                if (rejected) return false;
+                if (modal || rejected) return false;
                 if (play.disabled) return false;
                 play.click();
                 return true;
@@ -115,6 +126,7 @@
                 if (!reset) return false;
                 rejected = false;
                 reset.click();
+                last = "";
             } else if (action === "flowMood") {
                 const x = Math.floor(value/1001)/1000, y = value%1001/1000;
                 if (!setPoint(pad, moodPoint, x, y)) return false;
@@ -135,16 +147,29 @@
                 pending = state => Math.abs(state.popularity - value/1000) < .06;
             } else return false;
         }
-        const attempt = pending;
-        if (attempt) setTimeout(() => {
-            if (pending !== attempt) return;
+        last = "";
+        return true;
+    }
+    // Serialize gestures until the site's controls reflect the change. A late
+    // React render must not drop a second gesture or start with stale options.
+    let queue = Promise.resolve();
+    globalThis.pulseFlow = (action, key, value) => {
+        const run = async () => {
+            if (!apply(action,key,value)) return false;
+            if (action === "flowStart" || action === "flowCancel") return true;
+            for (let i=0; i<16; i++) {
+                await new Promise(resolve => setTimeout(resolve, i ? 100 : 60));
+                if (publish() && !pending) return true;
+            }
             pending = null;
             rejected = true;
-            window.webkit.messageHandlers.pulse.postMessage({type: "flowRejected"});
-        }, 1500);
-        last = "";
-        setTimeout(publish, 280);
-        return true;
+            last = "";
+            publish();
+            window.webkit.messageHandlers.pulse.postMessage({type:"flowRejected"});
+            return true;
+        };
+        queue = queue.then(run, run);
+        return queue;
     };
     globalThis.pulseReadFlow = () => {
         if (dialog?.isConnected || pending || document.querySelector('[class*="WaveSettingsModal_wrapper"]')) publish();

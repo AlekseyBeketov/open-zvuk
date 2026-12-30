@@ -352,6 +352,7 @@
             case "profile": return click(document.querySelector('[class*="ProfileDropdown_triggerWrapper"]'));
             case "login": return click(findLogin());
             case "settings":
+            case "flowCancel":
             case "flowExpand":
             case "flowApply":
             case "flowChoice":

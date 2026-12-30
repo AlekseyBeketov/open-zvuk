@@ -29,7 +29,6 @@ fn sidebar(s: State) needs { Desktop } {
     y = option(y, step, "dot.radiowaves.left.and.right", "Радио", "radio", !s.web && (s.page == 2 || s.page == 13 || s.page == 14))
     y = option(y, step, "headphones", "Книги и подкасты", "books", !s.web && s.page == 3)
     y = option(y, step, "teddybear", "Дети", "kids", !s.web && s.page == 10)
-    y = option(y, step, "slider.horizontal.3", "Эквалайзер", "settings", !s.web && s.page == 16)
     let heading = y + 6.0
     y = heading + 22.0
     y = option(y, step, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
@@ -149,11 +148,6 @@ fn section(kind: u64, y: f64, width: f64, expanded: bool) -> f64 needs { Desktop
 fn catalog(s: State, available: f64) needs { Desktop } {
     Desktop.begin("catalog")
     let width = available - 64.0
-    if s.page == 16 {
-        let bottom = Desktop.mixer(width)
-        Desktop.finish(bottom)
-        return
-    }
     if s.page == 12 {
         let bottom = Desktop.notices(width)
         Desktop.finish(bottom)
@@ -166,11 +160,12 @@ fn catalog(s: State, available: f64) needs { Desktop } {
         y = section(s.filter, y, width, true)
     } else {
         if s.page == 0 {
-            Desktop.banner(32.0, y, width, 204.0)
+            Desktop.banner(32.0, y, width - 220.0, 204.0)
+            Desktop.quick_flow(32.0 + width - 204.0, y, 204.0)
             Desktop.label(62.0, y + 34.0, width - 80.0, "Мой поток", 38.0, "bold")
             Desktop.label(64.0, y + 89.0, width - 80.0, "Музыка по твоему вкусу", 15.0, "light")
             Desktop.button(64.0, y + 133.0, 136.0, 44.0, "play.fill", "Слушать", "flow", 0, "primary")
-            Desktop.button(210.0, y + 133.0, 144.0, 44.0, "slider.horizontal.3", "Настроить", "settings", 0, "account")
+            Desktop.button(210.0, y + 133.0, 144.0, 44.0, "slider.horizontal.3", "Настроить", "flowOpen", 0, "account")
             y += 234.0
             y = section(2, y, width, false)
             y = section(4, y, width, false)

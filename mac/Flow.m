@@ -7,7 +7,8 @@
 
 @implementation MoodPad
 - (BOOL)acceptsFirstResponder { return YES; }
-- (NSRect)field { return NSInsetRect(self.bounds, 27, 38); }
+- (BOOL)compact { return NSWidth(self.bounds) < 260; }
+- (NSRect)field { return self.compact ? NSInsetRect(self.bounds, 18, 30) : NSInsetRect(self.bounds, 27, 38); }
 - (void)drawRect:(NSRect)dirty {
     NSRect area = self.field;
     NSGradient *green = [[NSGradient alloc] initWithColors:@[Color(0x144733), Color(0x13533c), Color(0x155346)]];
@@ -22,10 +23,10 @@
             [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x-1,y-1,2,2)] fill];
     [Color(0xc0eacd) setStroke];
     NSArray *titles = @[@"Энергичное", @"Весёлое", @"Грустное", @"Спокойное"];
-    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
+    NSDictionary *attrs = @{NSFontAttributeName:[NSFont systemFontOfSize:self.compact ? 11 : 13 weight:NSFontWeightSemibold],
         NSForegroundColorAttributeName:Color(0xc0eacd)};
     for (int i = 0; i < 4; i++) {
-        CGFloat x = i%2 ? NSWidth(self.bounds)-18-[titles[i] sizeWithAttributes:attrs].width : 18;
+        CGFloat x = i%2 ? NSWidth(self.bounds)-11-[titles[i] sizeWithAttributes:attrs].width : 11;
         [titles[i] drawAtPoint:NSMakePoint(x,i<2 ? 11 : NSHeight(self.bounds)-27) withAttributes:attrs];
     }
     [Color(0x97ffbb) setFill];
@@ -65,8 +66,8 @@
 }
 @end
 
-static double Options(NSArray *options, BOOL language, CGFloat y, CGFloat width) {
-    Label(app.document, NSMakeRect(32,y,width,24), language ? @"Язык" : @"Жанры", 17, @"title");
+static double Options(NSView *body, NSArray *options, BOOL language, CGFloat y, CGFloat width) {
+    Label(body, NSMakeRect(32,y,width,24), language ? @"Язык" : @"Жанры", 17, @"title");
     CGFloat x = 32;
     y += 32;
     for (NSUInteger i = 0; i < options.count; i++) {
@@ -76,7 +77,7 @@ static double Options(NSArray *options, BOOL language, CGFloat y, CGFloat width)
         CGFloat size = ceil([title sizeWithAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:15 weight:NSFontWeightSemibold]}].width) + 35;
         if (x + size > width + 32) { x = 32; y += 42; }
         BOOL selected = [option[@"selected"] boolValue];
-        NSButton *chip = Button(app.document, NSMakeRect(x,y,size,34), @"", title, @"flowChoice", i,
+        NSButton *chip = Button(body, NSMakeRect(x,y,size,34), @"", title, @"flowChoice", i,
             selected ? @"primary" : @"account");
         chip.accessibilityValue = selected ? @"Выбрано" : @"Не выбрано";
         x += size + 8;
@@ -84,56 +85,140 @@ static double Options(NSArray *options, BOOL language, CGFloat y, CGFloat width)
     return y + 55;
 }
 
-double pulse_mixer(double width) {
+static MoodPad *Pad(NSView *body, NSRect bounds, NSDictionary *state) {
+    MoodPad *pad = [[MoodPad alloc] initWithFrame:bounds];
+    pad.point = state ? NSMakePoint([state[@"x"] doubleValue], [state[@"y"] doubleValue]) : NSMakePoint(.5,.5);
+    pad.wantsLayer = YES;
+    pad.layer.cornerRadius = 18;
+    pad.layer.masksToBounds = YES;
+    pad.accessibilityElement = YES;
+    pad.accessibilityLabel = @"Настроение потока. Нажми или перемести точку стрелками";
+    [body addSubview:pad];
+    return pad;
+}
+
+static void Popularity(NSView *body, NSRect frame, NSDictionary *state) {
+    NSSlider *slider = [NSSlider sliderWithValue:state ? [state[@"popularity"] doubleValue] : .5
+        minValue:0 maxValue:1 target:app action:@selector(flowSliderChanged:)];
+    slider.frame = frame;
+    slider.enabled = !state || [state[@"slider"] boolValue];
+    slider.continuous = NO;
+    NSInteger steps = state ? [state[@"steps"] integerValue] : 3;
+    if (steps > 1) {
+        slider.numberOfTickMarks = steps;
+        slider.allowsTickMarkValuesOnly = YES;
+    }
+    slider.trackFillColor = Color(0x8bf6ad);
+    slider.accessibilityLabel = @"Популярность";
+    [body addSubview:slider];
+}
+
+void pulse_quick_flow(double x, double y, double size) {
     @autoreleasepool {
-        NSDictionary *state = app.flowSettings;
-        Label(app.document, NSMakeRect(32,14,width,42), @"Эквалайзер", 31, @"bold");
-        Label(app.document, NSMakeRect(32,58,width,24), @"Мой поток   ·   Выбери настроение и музыку для рекомендаций", 15, @"muted");
-        if (!state) {
-            if (!app.errorText) {
-                BOOL login = !app.loading && !app.signedIn;
-                NSString *message = login ? @"Войди в Звук, чтобы настроить поток" :
-                    app.pendingFlow && !app.loading ? @"Настройки пока недоступны на главной Звука" : @"Открываем настройки потока…";
-                Label(app.document, NSMakeRect(32,116,width,28), message, 16, @"title");
-                if (login) Button(app.document, NSMakeRect(32,160,130,38), @"person", @"Войти", @"login", 0, @"primary");
-            }
-            return 215;
-        }
-        MoodPad *pad = [[MoodPad alloc] initWithFrame:NSMakeRect(32,98,width,166)];
-        pad.point = NSMakePoint([state[@"x"] doubleValue], [state[@"y"] doubleValue]);
-        pad.wantsLayer = YES;
-        pad.layer.cornerRadius = 18;
-        pad.layer.masksToBounds = YES;
-        pad.accessibilityElement = YES;
-        pad.accessibilityLabel = @"Настроение потока. Нажми или перемести точку стрелками";
-        if ([state[@"pad"] boolValue]) [app.document addSubview:pad];
-        else Label(app.document, NSMakeRect(32,146,width,22), @"Поле настроения сейчас недоступно", 15, @"muted");
-        Label(app.document, NSMakeRect(32,283,width,22), @"Популярность", 17, @"title");
-        NSSlider *slider = [NSSlider sliderWithValue:[state[@"popularity"] doubleValue] minValue:0 maxValue:1
-            target:app action:@selector(flowSliderChanged:)];
-        slider.frame = NSMakeRect(32,310,width,24);
-        slider.enabled = [state[@"slider"] boolValue];
-        slider.continuous = NO;
-        if ([state[@"steps"] integerValue] > 1) {
-            slider.numberOfTickMarks = [state[@"steps"] integerValue];
-            slider.allowsTickMarkValuesOnly = YES;
-        }
-        slider.trackFillColor = Color(0x8bf6ad);
-        slider.accessibilityLabel = @"Популярность";
-        [app.document addSubview:slider];
-        CGFloat y = 352;
-        if ([state[@"expand"] boolValue]) {
-            Button(app.document, NSMakeRect(32,y,width,45), @"music.note.list", @"Выбрать жанры и язык", @"flowExpand", 0, @"account");
-            y += 65;
-        } else {
-            y = Options(state[@"options"], NO, y, width);
-            y = Options(state[@"options"], YES, y, width);
-        }
-        BOOL modal = [state[@"modal"] boolValue];
-        Button(app.document, NSMakeRect(32,y+4,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
-        NSButton *start = Button(app.document, NSMakeRect(208,y+4,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
-            modal ? @"flowApply" : @"flow", 0, @"primary");
-        start.enabled = !app.errorText;
-        return y + 73;
+        Canvas *tile = Panel(app.document,NSMakeRect(x,y,size,size),0x15382c);
+        tile.layer.cornerRadius = 21;
+        tile.layer.masksToBounds = YES;
+        Pad(tile,NSMakeRect(0,0,size,size-66),app.flowSettings);
+        Label(tile,NSMakeRect(12,size-56,134,18),@"Популярность",12,@"title");
+        Popularity(tile,NSMakeRect(12,size-34,size-61,23),app.flowSettings);
+        Button(tile,NSMakeRect(size-42,size-50,34,34),@"slider.horizontal.3",@"Жанры и язык",@"flowOpen",0,@"icon");
     }
 }
+
+@interface FlowPanel : NSPanel
+@end
+@implementation FlowPanel
+- (void)cancelOperation:(id)sender { [app emit:@"flowClose" index:0]; }
+@end
+
+@implementation Pulse (Flow)
+- (void)closeFlow {
+    if (self.flowPanel) [self.window endSheet:self.flowPanel];
+    self.flowPanel = nil;
+    self.pendingFlow = NO;
+    self.flowError = nil;
+    [self.flowEdits removeAllObjects];
+}
+
+- (void)flowAction:(NSString *)command index:(NSUInteger)index {
+    if ([command isEqual:@"flowClose"]) {
+        if ([self.flowSettings[@"modal"] boolValue]) {
+            [self send:@"flowCancel" to:self.catalogue key:nil value:0];
+            self.flowSettings = nil;
+        }
+        [self closeFlow];
+        return;
+    }
+    if ([command isEqual:@"flowOpen"]) {
+        if (!self.flowPanel) {
+            NSRect frame = NSMakeRect(0,0,MIN(760,NSWidth(self.root.bounds)-60),MIN(700,NSHeight(self.root.bounds)-75));
+            self.flowPanel = [[FlowPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+                backing:NSBackingStoreBuffered defer:NO];
+            self.flowPanel.title = @"Мой поток";
+            self.flowPanel.releasedWhenClosed = NO;
+            NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+            scroll.hasVerticalScroller = YES;
+            scroll.scrollerStyle = NSScrollerStyleOverlay;
+            scroll.backgroundColor = Color(0x0b1410);
+            scroll.documentView = Panel(nil,frame,0x0b1410);
+            self.flowPanel.contentView = scroll;
+            [self.window beginSheet:self.flowPanel completionHandler:nil];
+        }
+        self.flowError = nil;
+        [self renderFlow];
+        if (self.flowSettings) return;
+    }
+    if (!self.flowSettings) {
+        if (!self.flowEdits) self.flowEdits = [NSMutableArray new];
+        if ([command isEqual:@"flowMood"] || [command isEqual:@"flowPopularity"])
+            [self.flowEdits addObject:@[command,@(index)]];
+        if (self.pendingFlow && ![command isEqual:@"flowLoad"]) return;
+        self.pendingFlow = YES;
+        if (self.loading) return;
+        self.pendingFlow = NO;
+        [self send:@"settings" to:self.catalogue key:nil value:0];
+        return;
+    }
+    NSString *key = nil;
+    if ([command isEqual:@"flowChoice"]) {
+        NSArray *options = self.flowSettings[@"options"];
+        if (index >= options.count) return;
+        key = options[index][@"name"];
+    }
+    [self send:command to:self.catalogue key:key value:index];
+}
+
+- (void)renderFlow {
+    if (!self.flowPanel) return;
+    NSScrollView *scroll = (NSScrollView *)self.flowPanel.contentView;
+    NSView *body = scroll.documentView;
+    body.subviews = @[];
+    CGFloat width = NSWidth(scroll.bounds) - 64;
+    NSDictionary *state = self.flowSettings;
+    Label(body, NSMakeRect(32,18,width-50,38), @"Настроить поток", 27, @"bold");
+    Button(body,NSMakeRect(width-4,17,36,36),@"xmark",@"Закрыть",@"flowClose",0,@"icon");
+    Label(body,NSMakeRect(32,60,width,22),self.flowError ?: @"Выбери настроение, популярность и стиль музыки",14,@"muted");
+    if (!state) {
+        if (self.flowError) Button(body,NSMakeRect(32,110,180,40),@"arrow.clockwise",@"Повторить",@"flowOpen",0,@"account");
+        else Label(body,NSMakeRect(32,110,width,24),@"Загружаем настройки…",16,@"title");
+        return;
+    }
+    if ([state[@"pad"] boolValue]) Pad(body, NSMakeRect(32,98,width,166),state);
+    else Label(body, NSMakeRect(32,146,width,22), @"Поле настроения сейчас недоступно", 15, @"muted");
+    Label(body, NSMakeRect(32,283,width,22), @"Популярность", 17, @"title");
+    Popularity(body, NSMakeRect(32,310,width,24),state);
+    CGFloat y = 352;
+    if ([state[@"expand"] boolValue]) {
+        Button(body, NSMakeRect(32,y,width,45), @"music.note.list", @"Выбрать жанры и язык", @"flowExpand", 0, @"account");
+        y += 65;
+    } else {
+        y = Options(body,state[@"options"], NO, y, width);
+        y = Options(body,state[@"options"], YES, y, width);
+    }
+    BOOL modal = [state[@"modal"] boolValue];
+    Button(body, NSMakeRect(32,y+4,165,44), @"arrow.counterclockwise", @"Сбросить", @"flowReset", 0, @"account");
+    Button(body, NSMakeRect(208,y+4,width-176,44), modal ? @"checkmark" : @"play.fill", modal ? @"Применить" : @"Запустить поток",
+        modal ? @"flowApply" : @"flow", 0, @"primary").enabled = !self.flowError;
+    body.frame = NSMakeRect(0,0,width+64,MAX(y+73,NSHeight(scroll.bounds)));
+}
+@end

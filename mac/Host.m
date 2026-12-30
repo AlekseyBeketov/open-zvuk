@@ -340,14 +340,8 @@ void pulse_local(const void *p, size_t n, uint64_t index) {
         } else if ([command isEqual:@"mini"]) [app toggleMini];
         else if ([command isEqual:@"preferences"]) [app showPreferences:nil];
         else if ([command isEqual:@"refresh"]) [app refresh];
-        else if ([command hasPrefix:@"flow"] && [app.route[@"page"] integerValue] == 16 && app.flowSettings) {
-            NSString *key = nil;
-            if ([command isEqual:@"flowChoice"]) {
-                NSArray *options = app.flowSettings[@"options"];
-                if (index >= options.count) return;
-                key = options[index][@"name"];
-            }
-            [app send:command to:app.catalogue key:key value:index];
+        else if ([command hasPrefix:@"flow"] && [app.route[@"page"] integerValue] == 0) {
+            [app flowAction:command index:index];
         }
         else if ([command isEqual:@"noticeTab"] && [app.route[@"page"] integerValue] == 12 && index <= 4) {
             if (index != app.notificationTab) [app send:command to:app.catalogue key:nil value:index];

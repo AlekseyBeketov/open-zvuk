@@ -31,10 +31,12 @@
 @property(strong) WKWebsiteDataStore *bookStore;
 @property(copy) NSDictionary *catalogueRoute, *flowSettings;
 @property BOOL pendingFlow;
+@property(strong) NSPanel *flowPanel;
+@property(strong) NSMutableArray<NSArray *> *flowEdits;
+@property(copy) NSString *flowError;
 @property NSInteger detailLike;
 @property(strong) NSDictionary *likedDetail;
 @property(strong) NSTextField *toast;
-- (void)notify:(NSString *)message;
 - (void)flowSliderChanged:(NSSlider *)slider;
 @property(copy) NSArray *catalogueItems;
 @property(strong) WKContentWorld *world;
@@ -57,6 +59,12 @@
 - (void)toggleMini;
 @end
 
+@interface Pulse (Flow)
+- (void)renderFlow;
+- (void)closeFlow;
+- (void)flowAction:(NSString *)command index:(NSUInteger)index;
+@end
+
 @interface Pulse (Views)
 - (void)updateTransport;
 @end
@@ -68,6 +76,7 @@
 - (void)play:(NSString *)command index:(NSUInteger)index;
 - (void)showWeb:(WKWebView *)view;
 - (void)refresh;
+- (void)notify:(NSString *)message;
 - (void)serviceError:(NSString *)message;
 - (void)changeLike:(NSDictionary *)entry inView:(WKWebView *)view;
 - (void)remember:(NSDictionary *)item;
