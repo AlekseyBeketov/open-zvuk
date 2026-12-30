@@ -5,26 +5,39 @@ fn nav(y: f64, symbol: str, text: str, action: str, active: bool) needs { Deskto
     Desktop.button(14.0, y, 180.0, 33.0, symbol, text, action, 0, style)
 }
 
+fn option(y: f64, step: f64, symbol: str, text: str, action: str, active: bool) -> f64 needs { Desktop } {
+    if !Desktop.visible(action, text) { return y }
+    let style = if active { "active" } else { "nav" }
+    Desktop.button(14.0, y, 180.0, step - 2.0, symbol, text, action, 0, style)
+    y + step
+}
+
+fn menu_step(h: f64) -> f64 {
+    if h >= 760.0 { 41.0 } else if h >= 690.0 { 36.0 } else { 31.0 }
+}
+
 fn sidebar(s: State) needs { Desktop } {
     Desktop.begin("sidebar")
     Desktop.button(18.0, 48.0, 38.0, 38.0, "waveform", "Пульс", "home", 0, "logo")
     Desktop.label(66.0, 52.0, 120.0, "Пульс", 23.0, "bold")
-    let step = if Desktop.height() >= 736.0 { 41.0 } else { 34.0 }
-    let y = if Desktop.height() >= 736.0 { 108.0 } else { 95.0 }
-    nav(y, "house.fill", "Главная", "home", !s.web && s.page == 0)
-    nav(y + step, "magnifyingglass", "Поиск", "focus", !s.web && s.page == 1)
-    nav(y + step * 2.0, "flame", "Популярное", "popular", !s.web && s.page == 9)
-    nav(y + step * 3.0, "square.grid.2x2", "Жанры", "genres", !s.web && s.page == 11)
-    nav(y + step * 4.0, "dot.radiowaves.left.and.right", "Радио", "radio", !s.web && (s.page == 2 || s.page == 13 || s.page == 14))
-    nav(y + step * 5.0, "headphones", "Книги и подкасты", "books", !s.web && s.page == 3)
-    nav(y + step * 6.0, "teddybear", "Дети", "kids", !s.web && s.page == 10)
-    y += step * 7.0 + 6.0
-    Desktop.label(26.0, y, 154.0, "БИБЛИОТЕКА", 11.0, "cap")
-    y += 22.0
-    nav(y, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
-    nav(y + step, "heart", "Любимое", "favorites", !s.web && s.page == 8)
-    nav(y + step * 2.0, "bookmark", "Сохранённое", "saved", !s.web && s.page == 4)
-    nav(y + step * 3.0, "clock", "Недавние", "recent", !s.web && s.page == 5)
+    let step = menu_step(Desktop.height())
+    let y = if Desktop.height() >= 760.0 { 105.0 } else { 92.0 }
+    y = option(y, step, "house.fill", "Главная", "home", !s.web && s.page == 0)
+    y = option(y, step, "magnifyingglass", "Поиск", "focus", !s.web && s.page == 1)
+    y = option(y, step, "flame", "Популярное", "popular", !s.web && s.page == 9)
+    y = option(y, step, "square.grid.2x2", "Жанры", "genres", !s.web && s.page == 11)
+    y = option(y, step, "dot.radiowaves.left.and.right", "Радио", "radio", !s.web && (s.page == 2 || s.page == 13 || s.page == 14))
+    y = option(y, step, "headphones", "Книги и подкасты", "books", !s.web && s.page == 3)
+    y = option(y, step, "teddybear", "Дети", "kids", !s.web && s.page == 10)
+    let heading = y + 6.0
+    y = heading + 22.0
+    y = option(y, step, "square.stack", "Моя коллекция", "collection", !s.web && (s.page == 7 || s.page == 15))
+    y = option(y, step, "heart", "Любимое", "favorites", !s.web && s.page == 8)
+    y = option(y, step, "bookmark", "Сохранённое", "saved", !s.web && s.page == 4)
+    y = option(y, step, "clock", "Недавние", "recent", !s.web && s.page == 5)
+    if y > heading + 22.0 {
+        Desktop.label(26.0, heading, 154.0, "БИБЛИОТЕКА", 11.0, "cap")
+    }
     let bottom = Desktop.height() - 132.0
     if s.web {
         nav(bottom, "arrow.uturn.left", "Вернуться", "site", true)
@@ -209,6 +222,12 @@ fn catalog(s: State, available: f64) needs { Desktop } {
         }
     }
     Desktop.finish(y + 20.0)
+}
+
+test "all twelve menu entries fit above settings" {
+    assert 92.0 + 12.0 * menu_step(636.0) + 28.0 <= 636.0 - 132.0
+    assert 92.0 + 12.0 * menu_step(690.0) + 28.0 <= 690.0 - 132.0
+    assert 105.0 + 12.0 * menu_step(760.0) + 28.0 <= 760.0 - 132.0
 }
 
 test "three to seven covers fit at supported window sizes" {

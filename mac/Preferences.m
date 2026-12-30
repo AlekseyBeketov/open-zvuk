@@ -33,7 +33,40 @@ void PulseLog(PulseEvent event, NSInteger code) {
     close(fd);
 }
 
+static NSArray *HiddenSections(void) {
+    return [NSUserDefaults.standardUserDefaults stringArrayForKey:@"hiddenSections"] ?: @[];
+}
+
+bool pulse_visible(const void *p, size_t n, const void *t, size_t tn) {
+    @autoreleasepool {
+        NSString *action = Text(p, n);
+        if (!app.menuSections) app.menuSections = [NSMutableArray new];
+        if (![[app.menuSections valueForKey:@"action"] containsObject:action]) {
+            [app.menuSections addObject:@{@"action": action, @"title": Text(t, tn)}];
+        }
+        return ![HiddenSections() containsObject:action];
+    }
+}
+
 @implementation Pulse (Preferences)
+- (void)changeSection:(NSButton *)button {
+    NSMutableArray *hidden = [HiddenSections() mutableCopy];
+    NSString *action = button.identifier;
+    if (button.state == NSControlStateValueOn) [hidden removeObject:action];
+    else if (![hidden containsObject:action]) [hidden addObject:action];
+    [NSUserDefaults.standardUserDefaults setObject:hidden forKey:@"hiddenSections"];
+    [self emit:@"draw" index:0];
+}
+
+- (void)restoreSections:(id)sender {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"hiddenSections"];
+    for (NSView *view in self.preferences.contentView.subviews) {
+        if ([view isKindOfClass:NSButton.class] && [(NSButton *)view action] == @selector(changeSection:))
+            [(NSButton *)view setState:NSControlStateValueOn];
+    }
+    [self emit:@"draw" index:0];
+}
+
 - (void)changeLogging:(NSButton *)button {
     BOOL enabled = button.state == NSControlStateValueOn;
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:@"logging"];
@@ -55,7 +88,8 @@ void PulseLog(PulseEvent event, NSInteger code) {
 
 - (void)showPreferences:(id)sender {
     if (self.preferences.visible) { [self.preferences makeKeyAndOrderFront:nil]; return; }
-    CGFloat width = 548, height = 235;
+    CGFloat width = 548, sectionHeight = 82 + 32 * ((self.menuSections.count + 1) / 2);
+    CGFloat height = 222 + sectionHeight;
     self.preferences = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,width,height)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     self.preferences.title = @"Настройки Пульса";
@@ -63,16 +97,29 @@ void PulseLog(PulseEvent event, NSInteger code) {
     self.preferences.floatingPanel = YES;
     Canvas *body = Panel(nil, NSMakeRect(0,0,width,height), 0x0b1410);
     self.preferences.contentView = body;
-    Label(body, NSMakeRect(26,22,430,30), @"Диагностика", 21, @"bold");
+    Label(body, NSMakeRect(26,22,285,30), @"Боковое меню", 21, @"bold");
+    NSButton *restore = Button(body, NSMakeRect(355,19,167,32), @"arrow.counterclockwise",
+        @"Показать всё", @"", 0, @"account");
+    restore.action = @selector(restoreSections:);
+    NSArray *hidden = HiddenSections();
+    [self.menuSections enumerateObjectsUsingBlock:^(NSDictionary *item, NSUInteger i, __unused BOOL *stop) {
+        NSButton *button = [NSButton checkboxWithTitle:item[@"title"] target:self action:@selector(changeSection:)];
+        button.identifier = item[@"action"];
+        button.state = ![hidden containsObject:button.identifier];
+        button.frame = NSMakeRect(27 + (i % 2)*252, 66 + (i / 2)*32, 235, 23);
+        [body addSubview:button];
+    }];
+    Panel(body, NSMakeRect(26,sectionHeight,496,1), 0x294236);
+    Label(body, NSMakeRect(26,sectionHeight+18,430,30), @"Диагностика", 21, @"bold");
     NSButton *toggle = [NSButton checkboxWithTitle:@"Вести локальный журнал ошибок и событий"
         target:self action:@selector(changeLogging:)];
-    toggle.frame = NSMakeRect(27,62,490,24);
+    toggle.frame = NSMakeRect(27,sectionHeight+62,490,24);
     toggle.state = [NSUserDefaults.standardUserDefaults boolForKey:@"logging"];
     [body addSubview:toggle];
-    Label(body, NSMakeRect(27,98,500,20), @"Время, тип события и числовой код. Журнал остаётся на Mac.", 14, @"muted");
-    Label(body, NSMakeRect(27,121,500,20), @"Отключение остановит запись. Старые записи можно удалить.", 14, @"muted");
+    Label(body, NSMakeRect(27,sectionHeight+98,500,20), @"Время, тип события и числовой код. Журнал остаётся на Mac.", 14, @"muted");
+    Label(body, NSMakeRect(27,sectionHeight+121,500,20), @"Отключение остановит запись. Старые записи можно удалить.", 14, @"muted");
     for (NSInteger i = 0; i < 2; i++) {
-        NSButton *b = Button(body, NSMakeRect(26 + i*243,164,230,38), i ? @"trash" : @"folder",
+        NSButton *b = Button(body, NSMakeRect(26 + i*243,sectionHeight+164,230,38), i ? @"trash" : @"folder",
             i ? @"Удалить журнал" : @"Показать в Finder", @"", i+1, @"account");
         b.action = @selector(manageLog:);
     }

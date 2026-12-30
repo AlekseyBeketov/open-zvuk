@@ -25,11 +25,30 @@ static void startTests(void) {
         [app changeLogging:switcher];
         PulseLog(LoadFailed, -9876);
         check([logged isEqual:[NSData dataWithContentsOfURL:PulseLogFile()]], @"disabled logging writes nothing");
+        NSButton *kids = nil;
+        for (NSView *v in app.preferences.contentView.subviews)
+            if ([v.identifier isEqual:@"kids"]) kids = (NSButton *)v;
+        check(kids != nil, @"sidebar settings");
+        kids.state = NSControlStateValueOff;
+        [app changeSection:kids];
         [app.preferences close];
         [app emit:@"save" index:0];
         [app emit:@"play" index:0];
     });
     after(2.1, ^{
+        check(![[app.sidebar.subviews filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id v, NSDictionary *bindings) {
+            return [v isKindOfClass:ActionButton.class] && [[v command] isEqual:@"kids"];
+        }]] count], @"hidden sidebar entry collapses");
+        [app showPreferences:nil];
+        for (NSView *v in app.preferences.contentView.subviews) {
+            if ([v.identifier isEqual:@"kids"]) {
+                NSButton *button = (NSButton *)v;
+                check(!button.state, @"hidden section persisted");
+                button.state = NSControlStateValueOn;
+                [app changeSection:button];
+            }
+        }
+        [app.preferences close];
         check(app.saved.count == 1, @"local bookmark");
         check([app.playback[@"playing"] boolValue], @"native play command and playing event");
         [app emit:@"seek" index:5000];

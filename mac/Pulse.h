@@ -15,6 +15,7 @@
 @interface Pulse : NSObject <NSWindowDelegate, NSApplicationDelegate>
 @property(strong) NSWindow *window, *mini, *popup;
 @property(strong) NSPanel *preferences;
+@property(strong) NSMutableArray<NSDictionary *> *menuSections;
 @property(strong) Canvas *root, *sidebar, *player, *document, *header, *surface, *stage;
 @property(strong) NSScrollView *scroll;
 @property(strong) NSSearchField *search;
@@ -72,6 +73,7 @@ NSURL *PulseLogFile(void);
 @interface Pulse (Preferences)
 - (void)showPreferences:(id)sender;
 - (void)changeLogging:(NSButton *)button;
+- (void)changeSection:(NSButton *)button;
 @end
 
 extern Pulse *app;
